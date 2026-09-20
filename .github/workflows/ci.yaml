@@ -35,7 +35,7 @@ jobs:
           bundler-cache: true
 
       - name: Lint code for consistent style
-        run: bundle exec rubocop -f github || true # 等修好再移除 || true
+        run: bundle exec rubocop -f github
 
   rspec_test:
     runs-on: ubuntu-latest

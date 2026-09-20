@@ -12,6 +12,12 @@ AllCops:
 inherit_from:
   - .rubocop_todo.yml
 
+# 預設情況下，本檔案定義的 Exclude 會「覆寫」而非「合併」繼承來的同名設定，
+# 導致 .rubocop_todo.yml 凍結的排除項目失效。改為合併。
+inherit_mode:
+  merge:
+    - Exclude
+
 # NOTE: 這一段原本被巢狀寫在 AllCops 底下，等於完全沒生效
 #       （實際 Max 仍是預設的 10）。移到最上層才會被套用。
 Metrics/MethodLength:

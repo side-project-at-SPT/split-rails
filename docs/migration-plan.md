@@ -407,14 +407,52 @@ end
 | `getGameStatus` | `GET /api/v1/games/:id` | ✅ 使用中 |
 | `startGame` | `POST /rooms/:id/game` | ⚠️ 只定義未呼叫，遊戲實際透過 WebSocket 的 `ready` 開始 |
 
-### 1b-2. B-9 的殘留（**待決策，見 D-5**）
+### 1b-2. B-9 的殘留 ✅ **完成**
 
-`games_spec.rb` 還有 2 個 `xit`，涉及實際存在但語意有問題的端點：
+`POST` / `DELETE /rooms/:id/game` 兩條都已移除。決定的依據是三方證據：
 
-| 端點 | 問題 |
-|---|---|
-| `POST /rooms/:id/game` → `games#create` | 實際是 GaaS 專用入口：`skip_before_action :load_jwt_request`、讀 `params['players']` / `params['roomId']`、建立**新房間**並回傳 URL。與「開始遊戲」的標題完全不符，且沒帶 `players` 會 `nil.empty?` 直接炸 |
-| `DELETE /rooms/:id/game` → `games#destroy` | 走 `find_game` = `Game.find_by(id: params[:id])`，但這條路由的 `params[:id]` 是 **room id**，等於拿房間 ID 去查對局 |
+1. **`games#create` 的註解自己寫著 `POST /api/v1/games`**，而且它從 body 讀
+   `params['roomId']`、並建立**新房間**——路徑上的 room id 根本用不到。
+   這代表 GaaS 呼叫的是扁平路由，不是 room 巢狀那條。
+2. **前端沒在用**：`startGame` 只定義未呼叫（遊戲實際透過 WebSocket 的 `ready`
+   開始），且完整清點過所有 axios 呼叫，沒有任何 `DELETE .../game`。
+3. **`games#destroy` 本來就查不到**：走 `find_game` = `Game.find_by(id: params[:id])`，
+   但這條路由的 `params[:id]` 是 room id。
+
+`docs/api_endpoints.md` 原本把這兩條記為正式端點，已更正。
+`games_spec` 改為記錄真正存在且前端在用的 `GET /api/v1/games/:id`。
+
+### 1b-3. B-12 —— GaaS 端點的路由殘骸 ✅ **完成**
+
+找 D-5 的答案時才發現的，比 D-5 本身更嚴重：
+
+```ruby
+skip_before_action :load_jwt_request, only: %i[create end_game_via_gaas_token]
+```
+
+`Api::V1::GamesController` 上**並沒有** `end_game_via_gaas_token` 這個 action。
+Rails 7.1 新增的 `raise_on_missing_callback_actions` 在 dev / test 預設開啟，
+因此這個 controller 的**每一個請求在開發與測試環境都會拋
+`AbstractController::ActionNotFound`**；production 因為該設定為 false 而靜默通過。
+
+> 這解釋了一個矛盾的現象：**前端能正常查詢遊戲狀態，但一寫測試就炸**。
+
+成因是 `15b05f1`「✨ try to implement #3, 2」這次沒做完的重構——它刪掉了
+controller 的 `end_game_via_gaas_token`（−36 行），把邏輯搬進
+`Room#call_gaas_end_game`（+17 行），改走關閉房間的流程
+（`POST /rooms/:id/close` → `SplitRoom::Command::Close` → `call_gaas_end_game`），
+卻留下三個殘骸：
+
+1. 路由 `post 'end-game-via-gaas-token'`（指向不存在的 action）
+2. 上述 `skip_before_action` 的引用
+3. `docs/gaas_integration.md` 仍在宣告舊端點
+
+三者已一併清掉，文件改寫成目前實際的流程，並註明舊端點自 `15b05f1` 起
+就沒有作用過。
+
+> ⚠️ **這一項需要通知 GaaS 那邊**：`docs/gaas_integration.md` 宣告的
+> `POST /api/v1/games/:id/end-game-via-gaas-token` 已經壞了很久。若 GaaS
+> 仍在呼叫它，結束遊戲的通知一直是失敗的。
 
 ### 1c. 收攏分支
 
@@ -613,7 +651,7 @@ Rails 8 的重大變化與本專案的關係：
 **附帶問題（Phase 8 再處理）**：`Bot.online.sample` 是從全系統的 online bot 隨機挑，
 不分擁有者、不分策略。memo 實驗三要比較不同策略時，會需要能指定加哪一個 bot 進房間。
 
-### D-5　room 巢狀的 game 路由怎麼處理？（擋住 B-9 收尾）
+### D-5　room 巢狀的 game 路由怎麼處理？　✅ **已決定：方案 A（兩條都刪）**
 
 | 方案 | 說明 |
 |---|---|
@@ -621,8 +659,9 @@ Rails 8 的重大變化與本專案的關係：
 | B. 修好它們 | `find_game` 對 room 巢狀路由改用 `room.games.last`；保留兩套入口，但要維護兩份 |
 | C. 只修 `DELETE`，`POST` 保留給 GaaS 並改文件說明真實行為 | 風險最低，但「兩套入口」的問題留著 |
 
-> 需要的外部資訊：**GaaS 實際呼叫的是 `POST /api/v1/games` 還是
-> `POST /api/v1/rooms/:id/game`？** 這一點 repo 內查不到。
+> **答案在 `games#create` 的註解裡**：`# POST /api/v1/games`。
+> 佐證是該 action 從 body 讀 `params['roomId']` 並建立新房間——
+> 路徑上的 room id 用不到，所以 GaaS 呼叫的必然是扁平路由。
 
 ### D-2　HTTP API 那套要不要留？（影響 Phase 6 S-7）
 

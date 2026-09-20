@@ -20,7 +20,10 @@ module Domain
           #   # raise 'here'
           # end
 
-          bot = @player.bot
+          # NOTE: @player 是 games.players 這個 JSON 欄位裡的 Hash（所有呼叫端
+          #       傳的都是 game.current_player），不是 Visitor 記錄，所以不能
+          #       直接 .bot。Hash 與 Visitor 都支援 ['id']，這樣兩種都能接。
+          bot = Visitor.find(@player['id']).bot
           info = @game.game_data
           # debugger
           # pp @game

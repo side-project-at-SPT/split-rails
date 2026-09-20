@@ -275,10 +275,28 @@ end
       「規則有兩份要同步」的風險）——同一份轉換餵給兩邊的引擎，
       任何分岔都會在第一個不一致的 step 被抓出來。
 
-- [ ] **0.6** 補 channel spec（目前三個全是 `pending` 空殼，而 channel 是實際主要入口）
-      - `game_channel`：`place_stack` / `split_stack` 的 happy path
-      - `game_channel`：不是你的回合時應被拒絕
-      - `room_channel`：ready → 開局流程
+- [x] **0.6** ~~補 channel spec~~ ✅ **完成**
+
+      三個 channel 原本都是 `pending` 空殼，而它們是實際的主要入口（前端只走
+      WebSocket），覆蓋率也正好是全專案最低的三個檔案。新增 22 個 example：
+
+      - **GameChannel**：訂閱、放置、分割、不是自己的回合、缺參數、座標不存在，
+        並驗證分割後羊的總數守恆
+      - **RoomChannel**：訂閱（token 有效 / 無效 / 房間不存在 / 已在房內）、
+        選角色、準備與取消準備、房主踢人、非房主不能踢人、離開房間
+      - **LobbyChannel**：訂閱與線上名單登記、離線移除、echo 廣播
+
+      新增 `spec/support/game_state_helpers.rb`，並啟用 `spec/support` 自動載入
+      （`rails_helper` 裡原本是註解掉的）。
+
+      **順帶發現並修掉 B-10**（見下方）。另記錄一個行為：RoomChannel 對
+      「已經在房間裡的人」再次訂閱會 `reject`——**代表斷線重連時無法重新訂閱
+      同一個房間**，值得在 Phase 6 一併檢視。
+
+      `Style/GlobalVars` 對 spec 排除：測試需要直接檢查 `$redis` 的狀態，
+      而 `$redis` 本身的封裝是 S-6 的工作。
+
+      基準線：`200 → 219 examples`、Line `56.01% → 65.17%`、Branch `49.86% → 57.93%`
 
 **驗收**：`bundle exec rspec` 全綠、覆蓋率基準已記錄、CI lint 不再 `|| true`。
 
@@ -329,6 +347,21 @@ end
         建立**新房間**並回傳 URL。與「開始遊戲」的標題完全不符，且沒帶 players 會直接炸
       - 處置：`play-unit` / `split` 兩個 endpoint 連同測試刪除（見 B-5）；
         其餘三個先決定要修路由還是改文件，再實作測試
+
+- [x] **B-10** 人對人的對局每一步都拋 `NotAiPlayerError` ✅ **已於 Phase 0.6 修正**
+      - `Domain::SplitGame::Command::Move` 是給自動玩家用的，對真人玩家會刻意拋
+        `NotAiPlayerError` 當守衛（`move_spec` 明確斷言了這個契約）
+      - 但 **5 個呼叫端都無條件呼叫它**來「換下一位玩家」：
+        `game_channel.rb:56`（放置後）、`game_channel.rb:101`（分割後）、
+        `room_channel.rb:107`（開局觸發第一位玩家）、`command/play.rb:55`、
+        `command/split.rb:85`
+      - 「下一位玩家是誰」要到執行時才知道，只要下一位是真人就會踩到守衛
+        —— **人對人的對局每一步都拋例外，開局時第一位是真人也拋**
+      - 那幾行都在最後，所以移動已存檔、事件已廣播，畫面看起來正常，
+        但每一步都在 log 裡留下一個例外
+      - 修法：保留 `Move` 的契約，新增 `Move.trigger_next_player(game:)` 作為
+        「換下一位玩家」的正確入口——輪到真人時直接 return，因為對方的客戶端
+        已透過 `GameTurnStartedEvent` 收到通知，會自己送出下一步
 
 ### 1b. 刪死碼
 

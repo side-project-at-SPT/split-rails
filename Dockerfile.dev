@@ -1,0 +1,36 @@
+# syntax = docker/dockerfile:1
+#
+# 開發／測試用 image，與 production 的 Dockerfile 刻意分開：
+#   - 安裝所有 gem group（production 那份有 BUNDLE_WITHOUT=development）
+#   - 不做 assets:precompile
+#   - 以 root 執行，避免 bind mount 的權限問題
+#
+# Ruby 版本與 .ruby-version 保持一致（migration-plan Phase 2 會一起升到 3.4.9）
+ARG RUBY_VERSION=3.3.4
+FROM registry.docker.com/library/ruby:$RUBY_VERSION-slim
+
+WORKDIR /rails
+
+ENV RAILS_ENV="development" \
+    BUNDLE_PATH="/usr/local/bundle" \
+    LANG=C.UTF-8
+
+RUN apt-get update -qq && \
+    apt-get install --no-install-recommends -y \
+      build-essential \
+      curl \
+      git \
+      libpq-dev \
+      libyaml-dev \
+      pkg-config \
+      postgresql-client && \
+    rm -rf /var/lib/apt/lists/*
+
+# 先只複製 Gemfile，讓 bundle install 這層能被 docker cache
+COPY Gemfile Gemfile.lock .ruby-version ./
+RUN bundle install
+
+COPY . .
+
+EXPOSE 3000
+CMD ["./bin/rails", "server", "-b", "0.0.0.0"]

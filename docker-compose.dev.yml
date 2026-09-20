@@ -1,33 +1,73 @@
-# A docker-compose for ruby on rails development environment
+# 開發環境：app + postgres + redis 全部由 compose 帶起來。
+#
+#   docker compose -f docker-compose.dev.yml up            # 起服務（含 db:prepare）
+#   docker compose -f docker-compose.dev.yml run --rm app bundle exec rspec
+#   docker compose -f docker-compose.dev.yml exec app bin/rails console
+#   docker compose -f docker-compose.dev.yml down -v        # 連資料一起清掉
+#
+# 對外 port 刻意避開 5432 / 25432 / 6379，不與本機既有的 postgres / redis 衝突。
+name: split-dev
+
 services:
   app:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.dev
     volumes:
-      - .:/app
+      - .:/rails
+      # gem 裝在 named volume，避免被 bind mount 蓋掉，也省下每次重建的時間
+      - bundle:/usr/local/bundle
     ports:
       - "3000:3000"
-    depends_on:
-      - db 
     environment:
-      - DATABASE_URL=postgresql://postgres:password@db:5432/app_development
-      - SECRET_KEY_BASE=secret_key_base
-      - RAILS_ENV=development
-      - ENABLE_RACK_ATTACK=true
-      - RAILS_DEV_CACHE=true
+      RAILS_ENV: development
+      # 不使用 DATABASE_URL：它會覆蓋「當前 RAILS_ENV」的設定，
+      # 導致 RAILS_ENV=test 跑測試時連到 development 資料庫。
+      # 改用 PG_* 讓 database.yml 自己決定各環境的 database 名稱。
+      PG_HOST: db
+      PG_PORT: 5432
+      PG_USERNAME: postgres
+      PG_PASSWORD: password
+      REDIS_URL: redis://redis:6379/1
+      SECRET_KEY_BASE: dev_secret_key_base
+      ENABLE_RACK_ATTACK: "true"
+      RAILS_DEV_CACHE: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    tty: true
+    stdin_open: true
 
   db:
     image: postgres:14
-    volumes:
-      - db:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
-      POSTGRES_DB: app_development
+      POSTGRES_DB: split_development
+    volumes:
+      - db:/var/lib/postgresql/data
+    ports:
+      # 本機已有 postgres 佔用 5432 與 25432，這裡用 25433
+      - "25433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      # 本機已有 redis 佔用 6379，這裡用 26379
+      - "26379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
 volumes:
   db:
-    driver: local
+  bundle:

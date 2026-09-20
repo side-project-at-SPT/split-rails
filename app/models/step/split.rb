@@ -159,10 +159,6 @@ module Step
       true
     end
 
-    def check_blocked?(_target, _pastures)
-      false
-    end
-
     def generate_animation_event(player:, from_x:, from_y:, to_x:, to_y:)
       custom_event_type = 'move_sheep'.freeze
       GameChannel.broadcast_to(

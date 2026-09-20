@@ -20,12 +20,6 @@ Rails.application.routes.draw do
           post 'close', to: 'rooms#destroy'
           post 'game', to: 'games#create'
           delete 'game', to: 'games#destroy'
-          post 'game/split', to: 'games#split'
-          post 'game/play-unit', to: 'games#play'
-
-          # TODO: will be deprecated
-          post 'ai_players', to: 'rooms#bots'
-
           post 'bots', to: 'rooms#bots'
         end
       end

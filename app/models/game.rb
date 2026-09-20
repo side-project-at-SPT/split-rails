@@ -57,10 +57,6 @@ class Game < ApplicationRecord
     end
   end
 
-  def new_step(step_type, params = {})
-    Step.new(self, step_type:, **params).exec
-  end
-
   def random_place_stack
     current_player_color = players[current_player_index]['color']
 
@@ -210,10 +206,6 @@ class Game < ApplicationRecord
   end
 
   private
-
-  def calculate_current_player_index
-    (created_at.to_i * 13 + 17) % players.size
-  end
 
   def show_map
     grids = {}

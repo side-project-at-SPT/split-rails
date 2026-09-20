@@ -92,13 +92,5 @@ module Step
 
       self
     end
-
-    def place_pasture
-      raise 'Not implemented'
-      # place pasture
-      # check if the pasture is blocked
-      # if not, place the pasture
-      # if yes, return error
-    end
   end
 end

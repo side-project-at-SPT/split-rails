@@ -162,37 +162,30 @@ paths:
           description: Unauthorized
         '403':
           description: Forbidden
-  "/api/v1/rooms/{room_id}/game":
-    post:
-      summary: 開始遊戲
+  "/api/v1/games/{id}":
+    get:
+      summary: 查詢遊戲狀態
       tags:
       - Games
       security:
       - bearerAuth: []
       parameters:
-      - name: room_id
+      - name: id
         in: path
         required: true
         schema:
           type: string
-      responses:
-        '201':
-          description: ok.
-    delete:
-      summary: 結束遊戲
-      tags:
-      - Games
-      security:
-      - bearerAuth: []
-      parameters:
-      - name: room_id
-        in: path
-        required: true
+      - name: step
+        in: query
+        required: false
+        description: 省略時回傳最新的一步
         schema:
-          type: string
+          type: integer
       responses:
         '200':
           description: ok.
+        '404':
+          description: not found.
   "/api/v1/preferences":
     patch:
       summary: 更新偏好設定

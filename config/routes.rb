@@ -18,8 +18,6 @@ Rails.application.routes.draw do
         member do
           get 'knock-knock', to: 'rooms#knock_knock'
           post 'close', to: 'rooms#destroy'
-          post 'game', to: 'games#create'
-          delete 'game', to: 'games#destroy'
           post 'bots', to: 'rooms#bots'
 
           # 已標示 deprecated，但前端目前仍在呼叫（split-front 的
@@ -29,8 +27,6 @@ Rails.application.routes.draw do
       end
       resources :games, only: %i[show destroy create] do
         member do
-          post 'end-game-via-gaas-token'
-
           post 'init-map-automatically', to: 'games#init_map_automatically'
           post 'reset-game', to: 'games#reset_game'
 

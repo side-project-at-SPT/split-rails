@@ -7,7 +7,7 @@ module Api
                     only: %i[show destroy init_map_automatically reset_game
                              place_stack random_place_stack
                              random_split_stack]
-      skip_before_action :load_jwt_request, only: %i[create end_game_via_gaas_token]
+      skip_before_action :load_jwt_request, only: %i[create]
 
       # POST /api/v1/games
       # currently the api only used for game_as_a_service to start a game

@@ -24,8 +24,8 @@ graph TD
     Rooms --> AddAI[POST /rooms/:id/ai_players]
 
     Games --> GetGame[GET /games/:id]
-    Games --> CreateGame[POST /rooms/:id/game]
-    Games --> EndGame[DELETE /rooms/:id/game]
+    Games --> CreateGame[POST /games]
+    Games --> EndGame[DELETE /games/:id]
     Games --> PlaceStack[POST /games/:id/place-stack]
     Games --> SplitStack[POST /games/:id/split-stack]
     Games --> InitMap[POST /games/:id/init-map-automatically]
@@ -52,8 +52,10 @@ graph TD
 ### Game Management
 
 - **GET /api/v1/games/:id**: Get details of a specific game
-- **POST /api/v1/rooms/:id/game**: Create a new game in a room
-- **DELETE /api/v1/rooms/:id/game**: End a game in a room
+- **POST /api/v1/games**: GaaS entry point. Creates a *new room* and returns its
+  URL. Despite the name it does not start a game in an existing room, and it
+  reads `roomId` / `players` from the request body (see `docs/gaas_integration.md`).
+- **DELETE /api/v1/games/:id**: End a game
 - **POST /api/v1/games/:id/place-stack**: Place a stack on the board
 - **POST /api/v1/games/:id/split-stack**: Split a stack and move it
 - **POST /api/v1/games/:id/init-map-automatically**: Initialize the game map automatically

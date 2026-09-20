@@ -1,4 +1,29 @@
 # This file is copied to spec/ when you run 'rails generate rspec:install'
+
+# NOTE: SimpleCov 必須在任何應用程式碼被 require 之前啟動，否則已經載入的
+#       檔案不會被計入覆蓋率。這一段要保持在本檔案的最上方。
+#       產生文件時（API_DOC_MODE）是 dry run，不實際執行請求，覆蓋率沒有意義。
+unless ENV.fetch('API_DOC_MODE', nil)
+  require 'simplecov'
+  SimpleCov.start 'rails' do
+    enable_coverage :branch
+
+    # 明確寫出要涵蓋的範圍：`cover` 會把「磁碟上存在但測試從未載入」的檔案
+    # 也算進分母（測試環境 eager_load 是關閉的，很多檔案根本不會被載入）。
+    # 'rails' profile 其實已經預設了同樣的 glob，這裡寫出來是為了讓這件事
+    # 一目了然——沒有它，覆蓋率會只計算被載入過的檔案而虛高。
+    # NOTE: SimpleCov 1.3 起 track_files 更名為 cover、add_filter 更名為 skip。
+    cover '{app,lib}/**/*.rb'
+
+    skip 'app/javascript/'
+
+    add_group '規則引擎', 'app/models/step'
+    add_group 'Domain Command', 'app/lib/domain/split_game/command'
+    add_group 'Domain Query', 'app/lib/domain/split_game/query'
+    add_group 'Channels', 'app/channels'
+  end
+end
+
 require 'spec_helper'
 ENV['RAILS_ENV'] ||= 'test'
 require_relative '../config/environment'

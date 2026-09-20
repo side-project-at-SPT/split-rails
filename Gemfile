@@ -76,6 +76,12 @@ end
 
 gem 'rspec-rails', '~> 6.1'
 
+group :test do
+  # 測試覆蓋率。SimpleCov 必須在任何應用程式碼被載入之前啟動，
+  # 啟動點在 spec/rails_helper.rb 的最上方。
+  gem 'simplecov', require: false
+end
+
 gem 'rswag', '~> 2.13'
 
 gem 'jwt', '~> 2.8'

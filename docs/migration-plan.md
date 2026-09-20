@@ -89,9 +89,9 @@ docker compose -f docker-compose.dev.yml down -v                             # �
 | 事實 | 數字 |
 |---|---|
 | 全套 spec 行數 | 1027 |
-| 實際執行的 example | 47 |
+| 實際執行的 example | 47 → **55**（Phase 0.1 後） |
 | **全套 `expect` 呼叫總數** | **32** |
-| pending | 21（6 個 `pending` 空殼檔 + **15 個寫死的 `xit`**） |
+| pending | 21 → **20**（6 個 `pending` 空殼檔 + 14 個寫死的 `xit`） |
 
 `xit` 分佈（**不是條件式的，是直接寫死停用**）：
 
@@ -99,7 +99,7 @@ docker compose -f docker-compose.dev.yml down -v                             # �
 - `spec/requests/api/v1/games_spec.rb` — 5 處
 - `spec/requests/api/v1/preferences_spec.rb` — 3 處
 - `spec/requests/api/v1/users_spec.rb` — 3 處
-- `spec/lib/domain/split_game/query_spec.rb` — 1 處 ⚠️
+- ~~`spec/lib/domain/split_game/query_spec.rb` — 1 處~~ ✅ Phase 0.1 已處理
 
 > ⚠️ **最後那個最要命**：`ShowAvailableSplitAction`（合法動作產生器，jev 接入的核心）
 > 唯一的測試被 `xit` 停用了。
@@ -125,14 +125,19 @@ end
 - ✅ `spec/requests/api/v1/bots_spec.rb`（198 行）—— Bot CRUD 大致有測
 - ❌ 規則引擎（`Step::Play` / `Step::Split` 約 300 行）只有上面那個 smoke path
 - ❌ 三個 channel spec 全空，而 channel 是實際主要入口
-- ❌ `ShowAvailableSplitAction` 零有效覆蓋
+- ~~❌ `ShowAvailableSplitAction` 零有效覆蓋~~ ✅ Phase 0.1 已補（7 個 example）
 
 ### 待辦（已依上述事實調整優先序）
 
-- [ ] **0.1** 讓 `ShowAvailableSplitAction` 有真正的測試（**最優先**——它是 jev 接入的核心，目前零覆蓋）
-      - 解除 `query_spec.rb:55` 的 `xit`
-      - 把 `.eql?(...)` 改成真正的 `expect(...).to eq(...)`
-      - 順手修 `ShowBoundary` 那個同樣沒有斷言的測試
+- [x] **0.1** ~~讓 `ShowAvailableSplitAction` 有真正的測試~~ ✅ **完成**
+      - 解除 `query_spec.rb` 的 `xit`，改用一張形狀簡單到可以手算的地圖
+        （一條直線加一個分支），涵蓋滑到底、被擋下、對手的堆、沒有堆、四面被圍
+      - `ShowBoundary` 改為真正的斷言。注意它回傳的是 **`Set`** 而非 `Array`，
+        原本的 `.eql?(result)` 即使加上 `expect` 也永遠會失敗
+      - 顏色一律從 game 讀出，不再硬編碼 `'red'` / `'blue'`——受 B-3 影響，
+        硬編碼顏色的測試本質上不穩定
+      - **順帶揪出 B-8**（見 1a），已修並留下迴歸測試
+      - 基準線變化：`68 → 75 examples, 0 failures, 21 → 20 pending`
 - [ ] **0.2** 清點 15 個 `xit`：逐一判斷是「壞掉待修」還是「已不適用該刪」
       - `games_spec.rb` 的 5 個有兩個是測 `play-unit` / `split`——那兩個 endpoint 在 Phase 1 會被刪（B-5），所以測試也一起刪
 - [ ] **0.3** CI 的 rubocop 拿掉 `|| true`
@@ -155,7 +160,7 @@ end
 
 ## Phase 1 — 止血與清理
 
-低風險，只刪不改（除了三個明確的 bug），目的是縮小後續遷移面積。
+低風險，只刪不改（除了幾個明確的 bug），目的是縮小後續遷移面積。
 
 ### 1a. 修 Bug
 
@@ -173,6 +178,19 @@ end
         （目前是 `:name, :webhook_url, :concurrent_number`）——就這一行
       - jev 服務啟動時打 `PATCH /api/v1/bots/:id {status: "online"}`，關閉時設回 `offline`
       - Phase 1 期間 jev 服務還不存在，先用 `rails console` 或手動 `PATCH` 設 online 來驗證流程
+
+- [x] **B-8** `ShowAvailableSplitAction` 產生不合法的動作 ✅ **已於 Phase 0.1 修正**
+      - 原本只用顏色過濾可分割的堆，沒有檢查 `amount > 1` 也沒有檢查 `is_blocked`
+      - 分割必須在原地至少留一隻，所以一隻的堆不可能是合法起點；
+        被包圍的堆則是六個方向都沒有空地
+      - 後果鏈：`Command::Split` 以 `available_split_actions.sample` 挑動作
+        → 抽中一隻羊或已被包圍的堆
+        → `Game#split_stack` 回傳 error
+        → `handle_split_stack_result` 只 log 就 return，不 dispatch `GameTurnStartedEvent`
+        → **不觸發下一位玩家，遊戲卡住**
+      - `Game#random_split_stack` 早就是正確過濾的，只有這個 query 不一致
+      - ⚠️ 對 jev 接入特別關鍵：合法動作清單是要交給外部決策模型的輸入，
+        清單裡混進不合法的選項，模型選中就會讓對局停住
 
 ### 1b. 刪死碼
 

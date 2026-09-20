@@ -18,7 +18,7 @@ class Bot < ApplicationRecord
   end
 
   # Generate a grid to place a stack
-  def generate_grid_to_place_stack(info)
+  def generate_grid_to_place_stack(_info)
     http = HTTPX.with(headers: { "accept": 'application/json' }).with(timeout: { request_timeout: 5 })
     url = 'https://ipinfo.io'
     url = webhook_url if webhook_url.present?

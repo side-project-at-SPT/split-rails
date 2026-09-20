@@ -159,7 +159,7 @@ module Step
       true
     end
 
-    def check_blocked?(target, pastures)
+    def check_blocked?(_target, _pastures)
       false
     end
 

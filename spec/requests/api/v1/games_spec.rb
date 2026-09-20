@@ -4,7 +4,6 @@ require 'swagger_helper'
 version = 'v1'
 
 RSpec.describe "#{version}/Games", type: :request do
-
   # let :Authorization do
   #   payload = { sub: user.id }
   #   token = Api::JsonWebToken.encode payload
@@ -14,7 +13,7 @@ RSpec.describe "#{version}/Games", type: :request do
 
   path "/api/#{version}/rooms/{room_id}/game" do
     post '開始遊戲' do
-      tags "Games"
+      tags 'Games'
       # description ""
       security [bearerAuth: []]
       consumes 'application/json'
@@ -27,7 +26,7 @@ RSpec.describe "#{version}/Games", type: :request do
     end
 
     get '查詢目前遊戲狀態' do
-      tags "Games"
+      tags 'Games'
       # description ""
       security [bearerAuth: []]
       produces 'application/json'
@@ -39,7 +38,7 @@ RSpec.describe "#{version}/Games", type: :request do
     end
 
     delete '結束遊戲' do
-      tags "Games"
+      tags 'Games'
       # description ""
       security [bearerAuth: []]
       produces 'application/json'
@@ -53,7 +52,7 @@ RSpec.describe "#{version}/Games", type: :request do
 
   path "/api/#{version}/rooms/{room_id}/game/play-unit" do
     post '放入棋子' do
-      tags "Games"
+      tags 'Games'
       # description ""
       security [bearerAuth: []]
       consumes 'application/json'
@@ -71,12 +70,11 @@ RSpec.describe "#{version}/Games", type: :request do
         xit
       end
     end
-
   end
 
   path "/api/#{version}/rooms/{room_id}/game/split" do
     post '分配棋子' do
-      tags "Games"
+      tags 'Games'
       # description ""
       security [bearerAuth: []]
       consumes 'application/json'

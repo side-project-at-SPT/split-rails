@@ -38,7 +38,7 @@ class Game < ApplicationRecord
     end
   end
 
-  def valid_position?(params)
+  def valid_position?(_params)
     # TODO: implement this method
     Rails.logger.info { 'todo: implement Game#valid_position?' }
     true

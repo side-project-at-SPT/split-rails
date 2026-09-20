@@ -308,20 +308,22 @@ end
 
 ### 1a. 修 Bug
 
-- [ ] **B-1** `app/models/game.rb:138` — `@previous_pastures` 在 `Game` 從未賦值，分割被包圍的堆時會 `NoMethodError`
+- [x] **B-1** ✅ 已修 —— `app/models/game.rb:138` — `@previous_pastures` 在 `Game` 從未賦值，分割被包圍的堆時會 `NoMethodError`
       - 成因：這段除錯 log 是從 `Step::Split` 複製過來的，那邊有這個 ivar，複製時沒改
       - 修法：改用 `pastures`，或直接刪掉這段 debug log
-- [ ] **B-7** `app/channels/game_channel.rb:108` — `player_left_game` 的 redis key 多打一個 `@`
+- [x] **B-7** ✅ 已修 —— `app/channels/game_channel.rb:108` — `player_left_game` 的 redis key 多打一個 `@`
       - `"@game_#{game_id}:#{player_id}:connected"` vs 寫入時的 `"game_#{...}"`
       - 後果：玩家離線狀態刪不掉，`player_is_connected?` 永遠回 true
-- [ ] **B-2** Bot 上線機制 —— **已決策：方案 B，由 jev 服務自己宣告**（見 D-1）
+- [x] **B-2** ✅ 已修 —— Bot 上線機制 —— **已決策：方案 B，由 jev 服務自己宣告**（見 D-1）
       - 問題：`rooms_controller.rb:90` 的 `Bot.online.sample` 永遠找不到 bot，
         因為沒有任何 production 程式碼會把 `bots.status` 設成 `online`（只有 spec 會）
       - 後果：`POST /api/v1/rooms/:id/bots` 永遠回 `"No AI player available"`
       - 修法：`BotsController#bot_params` 的 permit 清單加上 `:status`
         （目前是 `:name, :webhook_url, :concurrent_number`）——就這一行
       - jev 服務啟動時打 `PATCH /api/v1/bots/:id {status: "online"}`，關閉時設回 `offline`
-      - Phase 1 期間 jev 服務還不存在，先用 `rails console` 或手動 `PATCH` 設 online 來驗證流程
+      - 驗收：`spec/requests/api/v1/bot_onboarding_spec.rb` 全程只走公開 API
+        （註冊 → 宣告上線 → 被派進房間），不走後門
+      - `create` / `show` / `index` 也一併回傳 `status`，呼叫端才能確認
 
 - [x] **B-8** `ShowAvailableSplitAction` 產生不合法的動作 ✅ **已於 Phase 0.1 修正**
       - 原本只用顏色過濾可分割的堆，沒有檢查 `amount > 1` 也沒有檢查 `is_blocked`
@@ -363,6 +365,15 @@ end
         「換下一位玩家」的正確入口——輪到真人時直接 return，因為對方的客戶端
         已透過 `GameTurnStartedEvent` 收到通知，會自己送出下一步
 
+- [x] **B-11** AI 一輪到就拋 `NoMethodError`，從來沒能放下第一疊羊 ✅ **已修**
+      - `command/play.rb:23` 寫的是 `@player.bot`
+      - 但 `@player` 是 `games.players` 這個 JSON 欄位裡的 **Hash**——所有 production
+        呼叫端傳的都是 `game.current_player`，而它回的是 `players[current_player_index]`
+      - `undefined method 'bot' for an instance of Hash`
+      - **測試抓不到的原因**：`play_spec` 傳的是 `Visitor.find(bot.join_room(room))`，
+        剛好是 Visitor，與所有真實呼叫端不同
+      - 修法：Hash 與 Visitor 都支援 `['id']`，改為 `Visitor.find(@player['id']).bot`
+
 ### 1b. 刪死碼
 
 - [ ] `Game#new_step`（`game.rb:60`）— 零呼叫者，且 `Step.new` 必炸（`Step` 是 module 不是 class）
@@ -383,7 +394,19 @@ end
 
 - [ ] merge `feature/issue-17` 回 `main`
 
-**驗收**：測試全綠；手動開一局含 AI 的對局能從頭跑到結束。
+**1a 驗收** ✅：`spec/requests/ai_game_spec.rb` —— 一局「真人 + AI」的對局
+從頭下到 `game_over`。這條路同時踩到本階段修的四個 bug：
+
+| | 問題 | 後果 |
+|---|---|---|
+| B-2 | 沒有 bot 能上線 | AI 根本加不進房間 |
+| B-8 | 合法動作清單有髒資料 | AI 抽中就卡住 |
+| B-10 | 換下一位玩家對真人拋錯 | 每一步都在 log 留例外 |
+| B-11 | AI 一輪到就拋 `NoMethodError` | 從來沒能放下第一疊羊 |
+
+> 也就是說在 Phase 1a 之前，**含 AI 的對局在任何情況下都跑不起來**。
+
+基準線：`219 → 230 examples`、Line `65.17% → 67.90%`、Branch `57.93% → 60.82%`
 
 ---
 

@@ -43,4 +43,5 @@ end
 RSpec.configure do |config|
   config.include GameStateHelpers, type: :channel
   config.include GameStateHelpers, type: :model
+  config.include GameStateHelpers, type: :request
 end

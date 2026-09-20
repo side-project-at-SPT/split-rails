@@ -132,14 +132,11 @@ class Game < ApplicationRecord
     end
 
     if original_grid['is_blocked']
+      # NOTE: 這裡原本還有一段列印鄰居格的除錯 log，是從 Step::Split 複製過來的，
+      #       但它用的 @previous_pastures 在 Game 裡從未被賦值，一執行就
+      #       NoMethodError。Step::Split 已經有同樣的除錯 log（且那邊的 ivar
+      #       是有值的），所以這裡直接移除，不重複。
       Rails.logger.warn { "Origin pasture is blocked: #{original_grid}" }
-      # show the neighbor pastures for debugging
-      [[0, 1], [1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1]].each do |dx, dy|
-        neighbor = @previous_pastures.find do |pasture|
-          pasture['x'] == original_grid['x'] + dx && pasture['y'] == original_grid['y'] + dy
-        end
-        Rails.logger.warn { "Neighbor pasture: #{neighbor}" } if neighbor
-      end
       errors.add(:base, 'You can only split a stack in a non-blocked pasture') and return self
     end
 

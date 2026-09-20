@@ -374,21 +374,47 @@ end
         剛好是 Visitor，與所有真實呼叫端不同
       - 修法：Hash 與 Visitor 都支援 `['id']`，改為 `Visitor.find(@player['id']).bot`
 
-### 1b. 刪死碼
+### 1b. 刪死碼 ✅ **完成**
 
-- [ ] `Game#new_step`（`game.rb:60`）— 零呼叫者，且 `Step.new` 必炸（`Step` 是 module 不是 class）
-- [ ] `Game#calculate_current_player_index`（`game.rb:217`）— private，零呼叫者
-- [ ] `app/models/grid.rb` — 空 class
-- [ ] `BaseStep#place_pasture` — `raise 'Not implemented'`，零呼叫者
-- [ ] `Step::Split#check_blocked?` — `return false`，零呼叫者
-- [ ] `Domain::SplitRoom::Command::KickPlayer` — 內容幾乎全註解掉
-- [ ] `LobbyChannel#subscribed` 的 `"Hello, World!"` 廣播
-- [ ] **壞掉的 API**：`games_controller#play` / `#split` + 路由 `POST /rooms/:id/game/play-unit`、`/game/split`
-      - 這兩個往 `has_many :steps`（GameStep）塞 raw Hash，必定 raise
-      - 是 `GameStep` 模型出現前的舊寫法，已被 `#place_stack` / `#split_stack` 取代
-- [ ] deprecated 路由 `POST /rooms/:id/ai_players`（自己標了 deprecated）
-- [ ] `Bot` 的舊 enum 語法（`bot.rb:5`）改成 7.1 風格
-      - commit `0b96093 🎨 use new enum style` 漏掉這個檔；`Visitor` / `GameStep` 都已改
+> ⚠️ **教訓：刪除任何對外端點之前，一定要一併 grep `split-front`。**
+> 本階段曾把 `POST /rooms/:id/ai_players` 當成 deprecated 死碼刪掉，
+> 但前端 `src/assets/api.js` 的 `addAiPlayer` 仍在呼叫它——刪掉會直接
+> 弄壞「加入 AI 玩家」按鈕。已還原並在 routes.rb 註明使用中。
+> **後端的零引用不代表沒有人在用。**
+
+已刪除（刪除前逐一 grep 確認零引用）：
+
+- `app/models/grid.rb` —— 空 class
+- `app/models/ai_player.rb` —— 對應的 `ai_players` 資料表早在 `e19fbb4`
+  「🗃️ drop ai_players table」就刪掉了，model 卻留著
+- `app/lib/domain/split_room/command/kick_player.rb` —— 內容幾乎全是註解
+  （`RoomChannel#kick_player` 是另一回事，有在用也有測試）
+- `Game#new_step` —— 零呼叫者，且 `Step` 是 module 不是 class，一執行就炸
+- `Game#calculate_current_player_index` —— private，零呼叫者
+- `Step::BaseStep#place_pasture` —— `raise 'Not implemented'`，零呼叫者
+- `Step::Split#check_blocked?` —— `return false`，零呼叫者
+- `LobbyChannel` 的 `"Hello, World!"` 廣播
+- `POST /rooms/:id/game/play-unit`、`POST /rooms/:id/game/split`（B-5）
+  —— 往 `has_many :steps` 塞 raw Hash，必定 raise；且 `find_game` 拿 room id 當 game id
+- API 文件裡的 `GET /rooms/:id/game` —— **路由從未存在**，任何照文件呼叫的
+  客戶端都會 404。實際端點是 `GET /api/v1/games/:id`
+
+前端實際使用的端點（已確認，勿刪）：
+
+| 前端函式 | 端點 | 狀態 |
+|---|---|---|
+| `addAiPlayer` | `POST /rooms/:id/ai_players` | ✅ 使用中 |
+| `getGameStatus` | `GET /api/v1/games/:id` | ✅ 使用中 |
+| `startGame` | `POST /rooms/:id/game` | ⚠️ 只定義未呼叫，遊戲實際透過 WebSocket 的 `ready` 開始 |
+
+### 1b-2. B-9 的殘留（**待決策，見 D-5**）
+
+`games_spec.rb` 還有 2 個 `xit`，涉及實際存在但語意有問題的端點：
+
+| 端點 | 問題 |
+|---|---|
+| `POST /rooms/:id/game` → `games#create` | 實際是 GaaS 專用入口：`skip_before_action :load_jwt_request`、讀 `params['players']` / `params['roomId']`、建立**新房間**並回傳 URL。與「開始遊戲」的標題完全不符，且沒帶 `players` 會 `nil.empty?` 直接炸 |
+| `DELETE /rooms/:id/game` → `games#destroy` | 走 `find_game` = `Game.find_by(id: params[:id])`，但這條路由的 `params[:id]` 是 **room id**，等於拿房間 ID 去查對局 |
 
 ### 1c. 收攏分支
 
@@ -586,6 +612,17 @@ Rails 8 的重大變化與本專案的關係：
 
 **附帶問題（Phase 8 再處理）**：`Bot.online.sample` 是從全系統的 online bot 隨機挑，
 不分擁有者、不分策略。memo 實驗三要比較不同策略時，會需要能指定加哪一個 bot 進房間。
+
+### D-5　room 巢狀的 game 路由怎麼處理？（擋住 B-9 收尾）
+
+| 方案 | 說明 |
+|---|---|
+| A. 兩條都刪，統一用 `/api/v1/games/:id` | 前端沒在用；但 `POST` 那條可能是 GaaS 的入口，無法從 repo 內確認 |
+| B. 修好它們 | `find_game` 對 room 巢狀路由改用 `room.games.last`；保留兩套入口，但要維護兩份 |
+| C. 只修 `DELETE`，`POST` 保留給 GaaS 並改文件說明真實行為 | 風險最低，但「兩套入口」的問題留著 |
+
+> 需要的外部資訊：**GaaS 實際呼叫的是 `POST /api/v1/games` 還是
+> `POST /api/v1/rooms/:id/game`？** 這一點 repo 內查不到。
 
 ### D-2　HTTP API 那套要不要留？（影響 Phase 6 S-7）
 

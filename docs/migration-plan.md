@@ -163,10 +163,37 @@ end
       改名對文件無影響）。
 
       **`games_spec.rb` 的 5 個移交 Phase 1**——見下方 B-9。
-- [ ] **0.3** CI 的 rubocop 拿掉 `|| true`
-      - 先把 `spec/**/*` 從 `Metrics/BlockLength` 排除——RSpec / rswag 的 DSL
-        天生每個 `describe` / `path` / `post` 區塊都很長，這是標準做法，
-        不先排除會把大量雜訊凍進 todo 檔
+- [x] **0.3** ~~CI 的 rubocop 拿掉 `|| true`~~ ✅ **完成**
+
+      分三步走，`373 → 0` offense：
+
+      1. **修 `.rubocop.yml` 的結構錯誤**（`373 → 261`，未動任何程式碼）
+         `Metrics/MethodLength: Max: 25` 原本被巢狀寫在 `AllCops` 底下，
+         YAML 結構錯誤導致整段從未生效——實際 Max 一直是預設的 10。
+         這就是 49 個 `MethodLength` offense 的來源，移到最上層後降為 11。
+         同時把 `spec/**/*` 與 `config/routes.rb` 從 `Metrics/BlockLength` 排除
+         （31 個 offense 全部來自此），`bin/**/*` 從 `AllCops` 排除。
+      2. **`rubocop -a` 安全自動修正**（`261 → 124`）
+         只用 `-a` 不用 `-A`，因此不含任何可能改變語意的修正。
+         全是引號統一、空方法、縮排、guard clause、未使用參數加底線。
+      3. **`.rubocop_todo.yml` 凍結基準 + CI 拿掉 `|| true`**（`124 → 0`）
+
+      **`NewCops` 設為 `disable`**：CI 的 rubocop 現在是阻擋性閘門，
+      若新版 rubocop 一升級就自動啟用新 cop，CI 會無預警變紅。
+      Phase 5 全面 `bundle update` 時要記得這件事。
+
+      **需要 `inherit_mode.merge: [Exclude]`**：預設情況下 `.rubocop.yml`
+      定義的 `Exclude` 會「覆寫」而非「合併」繼承自 todo 檔的同名設定，
+      導致凍結的排除項目失效。
+
+      凍結的 120 項對應到計劃裡既有的條目：`Metrics/*` 共 68 項是規則引擎與
+      channel 的複雜度（Phase 6 重構時自然下降）、`Style/GlobalVars` 29 項
+      全部是 `$redis`（S-6）。
+
+      > 副作用：`Lint/UnusedMethodArgument` 讓三個既有問題變得顯眼——
+      > `Bot#generate_grid_to_place_stack(_info)` 收了盤面卻沒送出去、
+      > `Game#valid_position?(_params)` 與 `Step::Split#check_blocked?` 是 stub。
+      > Phase 8 真的送出 payload 時，那個底線要記得拿掉。
       - 先跑 `bundle exec rubocop --auto-gen-config` 產生 `.rubocop_todo.yml`，把現存違規凍結成基準
       - 之後新增的違規才會擋 PR
 - [ ] **0.4** 加入 SimpleCov，記錄當前覆蓋率作為基準線

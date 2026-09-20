@@ -236,11 +236,45 @@ end
       - `app/lib/domain/game_{created,end,initialized,reset,stack_splitted}_event.rb` —— 5 個事件類別
       - `app/controllers/{games,rooms,visitors,sessions,home}_controller.rb` —— 舊的 HTML controller
       - `app/models/grid.rb`、`app/models/ai_player.rb` —— 死碼（Phase 1 會刪）
-- [ ] **0.5** **用 `game_steps` 真實快照寫 characterization test**（本階段最重要的一項）
-      - `game_steps` 每一步都存了完整 `pastures` 快照 + `action`，等於天然的 fixture
-      - 產生方式：跑 N 盤隨機對局，把每步的 `(pastures_before, action, pastures_after)` 匯出成 fixture 檔
-      - 斷言：把 `pastures_before` + `action` 餵給 `Step::Play` / `Step::Split`，輸出必須等於 `pastures_after`
-      - **這份 fixture 之後 jev 服務的 Python 模擬器也要用**（見 Phase 8），一魚兩吃
+- [x] **0.5** ~~用真實對局快照建立 characterization test~~ ✅ **完成**
+
+      三個部分：
+
+      | 檔案 | 作用 |
+      |---|---|
+      | `lib/tasks/fixtures.rake` | 播放對局並錄下每一步 |
+      | `spec/fixtures/game_transitions.json` | 4 場、122 步、242 KB |
+      | `spec/characterization/game_transitions_spec.rb` | 逐步重播並比對 |
+
+      **產生方式**：走 `ShowBoundary` / `ShowAvailableSplitAction` 挑合法動作，
+      分割數量隨機取 `1..amount-1`（而非固定 `amount / 2`），以涵蓋「分幾隻」這一維。
+      4 場涵蓋 2 / 3 / 4 人，全部下到 `game_over`。
+
+      ```bash
+      docker compose -f docker-compose.dev.yml run --rm \
+        -e RAILS_ENV=test app bin/rails fixtures:game_transitions
+      ```
+
+      **驗證比對**：結果盤面、`game_phase`、`current_player_index`、`action` 四項。
+      失敗時列出差異的格子。
+
+      **fixture 格式**：每格壓成一行 `"x,y,is_blocked,color,amount"`。
+      完整的巢狀寫法會膨脹到 1 MB 以上且 diff 無法閱讀。
+
+      > **這份測試不判斷「行為對不對」，只判斷「行為有沒有變」**——正是升級 Rails
+      > 與重構 Step 時需要的安全網。行為若被刻意改變，重新產生 fixture 即可，
+      > 但產生後的 diff 必須逐項確認。
+
+      **已用變異測試驗證這張網真的有效**：把 `Step::Split` 裡
+      「原地只剩一隻時標記 `is_blocked`」那行拿掉後，測試如預期失敗，
+      並明確指出 `(5,1) 預期 redx1(blocked) / 實際 redx1`。
+
+      基準線：`85 → 200 examples`、Line `55.00% → 56.01%`、Branch `47.49% → 49.86%`
+
+      **這份 fixture 之後 jev 的 Python 模擬器可以直接沿用**（見 Phase 8
+      「規則有兩份要同步」的風險）——同一份轉換餵給兩邊的引擎，
+      任何分岔都會在第一個不一致的 step 被抓出來。
+
 - [ ] **0.6** 補 channel spec（目前三個全是 `pending` 空殼，而 channel 是實際主要入口）
       - `game_channel`：`place_stack` / `split_stack` 的 happy path
       - `game_channel`：不是你的回合時應被拒絕

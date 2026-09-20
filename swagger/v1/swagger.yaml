@@ -117,7 +117,7 @@ paths:
           type: string
       responses:
         '200':
-          description: ok.
+          description: ok.（宣告上線）
         '401':
           description: Unauthorized
         '404':
@@ -137,6 +137,12 @@ paths:
                 concurrent_number:
                   type: integer
                   example: 1
+                status:
+                  type: string
+                  enum:
+                  - offline
+                  - online
+                  example: online
     delete:
       summary: 刪除機器人
       tags:

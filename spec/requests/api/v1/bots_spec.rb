@@ -140,7 +140,8 @@ RSpec.describe "#{version}/Bots", type: :request do
         properties: {
           name: { type: :string, example: 'bot1' },
           webhook_url: { type: :string, example: 'https://localhost:3000/mybot/c8763' },
-          concurrent_number: { type: :integer, example: 1 }
+          concurrent_number: { type: :integer, example: 1 },
+          status: { type: :string, enum: %w[offline online], example: 'online' }
         }
       }
 
@@ -150,6 +151,18 @@ RSpec.describe "#{version}/Bots", type: :request do
         let(:payload) { { name: 'bot2' } }
 
         run_test!
+      end
+
+      # 外部決策服務（jev）啟動時用這個宣告自己上線，關閉時設回 offline。
+      # 只有 online 的 bot 會被 POST /api/v1/rooms/:id/bots 選中。
+      response 200, 'ok.（宣告上線）' do
+        before { Bot.create(name: 'bot1', owner: user, webhook_url: 'https://localhost:3000/mybot/c8763', concurrent_number: 1) }
+        let(:id) { Bot.first.id }
+        let(:payload) { { status: 'online' } }
+
+        run_test! do
+          expect(Bot.first.reload).to be_online
+        end
       end
 
       response 401, 'Unauthorized' do

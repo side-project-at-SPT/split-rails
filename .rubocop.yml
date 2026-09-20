@@ -32,6 +32,12 @@ Metrics/BlockLength:
     # rake 的 DSL 本身就是巢狀 block，套這條規則沒有意義
     - lib/tasks/**/*.rake
 
+# 測試需要直接檢查 $redis 的狀態。$redis 本身的封裝是 S-6 的工作，
+# 在那之前 spec 沒有別的方式可以驗證。
+Style/GlobalVars:
+  Exclude:
+    - spec/**/*
+
 Style/Documentation:
   Enabled: false
 

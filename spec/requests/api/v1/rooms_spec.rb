@@ -30,7 +30,15 @@ RSpec.describe "#{version}/Rooms", type: :request do
       # }
 
       response 200, 'ok.' do
-        xit
+        before { room }
+
+        run_test!
+      end
+
+      response 401, 'unauthorized.' do
+        let(:Authorization) { nil }
+
+        run_test!
       end
     end
 
@@ -40,15 +48,25 @@ RSpec.describe "#{version}/Rooms", type: :request do
       security [bearerAuth: []]
       consumes 'application/json'
       produces 'application/json'
-      parameter name: :room, in: :body, schema: {
+      # NOTE: body 參數刻意不叫 :room，避免與最上層的 let(:room)（一筆 Room 記錄）撞名。
+      parameter name: :payload, in: :body, schema: {
         type: :object,
         properties: {
-          name: { type: :string }
+          name: { type: :string, example: 'my room' }
         }
       }
 
       response 201, 'ok.' do
-        xit
+        let(:payload) { { name: 'my room' } }
+
+        run_test!
+      end
+
+      response 401, 'unauthorized.' do
+        let(:Authorization) { nil }
+        let(:payload) { { name: 'my room' } }
+
+        run_test!
       end
     end
   end
@@ -62,7 +80,16 @@ RSpec.describe "#{version}/Rooms", type: :request do
       parameter name: :id, in: :path, type: :string
 
       response 200, 'ok.' do
-        xit
+        let(:id) { room.id }
+
+        run_test!
+      end
+
+      response 401, 'unauthorized.' do
+        let(:id) { room.id }
+        let(:Authorization) { nil }
+
+        run_test!
       end
     end
 

@@ -272,7 +272,9 @@ paths:
         '200':
           description: ok.
         '304':
-          description: not modified.
+          description: not modified.（送出與現值相同的設定）
+        '401':
+          description: unauthorized.
       requestBody:
         content:
           application/json:
@@ -281,6 +283,7 @@ paths:
               properties:
                 nickname:
                   type: string
+                  example: player1
     get:
       summary: 查詢偏好設定
       tags:
@@ -290,6 +293,8 @@ paths:
       responses:
         '200':
           description: ok.
+        '401':
+          description: unauthorized.
   "/api/v1/rooms":
     get:
       summary: 查詢房間列表
@@ -300,6 +305,8 @@ paths:
       responses:
         '200':
           description: ok.
+        '401':
+          description: unauthorized.
     post:
       summary: 開啟房間
       tags:
@@ -310,6 +317,8 @@ paths:
       responses:
         '201':
           description: ok.
+        '401':
+          description: unauthorized.
       requestBody:
         content:
           application/json:
@@ -318,6 +327,7 @@ paths:
               properties:
                 name:
                   type: string
+                  example: my room
   "/api/v1/rooms/{id}":
     get:
       summary: 查詢房間資料
@@ -334,6 +344,8 @@ paths:
       responses:
         '200':
           description: ok.
+        '401':
+          description: unauthorized.
     patch:
       summary: 更新房間資料
       tags:
@@ -452,8 +464,14 @@ paths:
       - Users
       parameters: []
       responses:
+        '201':
+          description: created.（帳號不存在時直接註冊）
         '200':
-          description: ok.
+          description: ok.（既有帳號登入）
+        '400':
+          description: bad request.（新帳號密碼少於 6 碼）
+        '401':
+          description: unauthorized.（密碼錯誤）
       requestBody:
         content:
           application/json:
@@ -462,8 +480,13 @@ paths:
               properties:
                 name:
                   type: string
+                  example: player1
                 password:
                   type: string
+                  example: password
+              required:
+              - name
+              - password
     get:
       summary: 查詢線上使用者
       tags:
@@ -473,6 +496,8 @@ paths:
       responses:
         '200':
           description: ok.
+        '401':
+          description: unauthorized.
   "/api/v1/me":
     get:
       summary: 查詢個人資料
@@ -483,6 +508,8 @@ paths:
       responses:
         '200':
           description: ok.
+        '401':
+          description: unauthorized.
 servers:
 - url: "{defaultHost}"
   variables:

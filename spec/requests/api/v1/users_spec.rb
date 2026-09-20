@@ -4,30 +4,59 @@ require 'swagger_helper'
 version = 'v1'
 
 RSpec.describe "#{version}/Users", type: :request do
-  # let :Authorization do
-  #   payload = { sub: user.id }
-  #   token = Api::JsonWebToken.encode payload
+  let(:user) { Visitor.new_visitor }
+  let :Authorization do
+    payload = { sub: user.id }
+    token = Api::JsonWebToken.encode payload
 
-  #   "Bearer #{token}"
-  # end
+    "Bearer #{token}"
+  end
 
   path "/api/#{version}/users" do
     post '登入' do
       tags 'Users'
       # description ""
-      # security [bearerAuth: []]
       consumes 'application/json'
       produces 'application/json'
-      parameter name: :user, in: :body, schema: {
+      # NOTE: UsersController#create 直接從 body 最上層讀 name / password，
+      #       沒有包在 user 之下。
+      parameter name: :payload, in: :body, schema: {
         type: :object,
         properties: {
-          name: { type: :string },
-          password: { type: :string }
-        }
+          name: { type: :string, example: 'player1' },
+          password: { type: :string, example: 'password' }
+        },
+        required: %w[name password]
       }
 
-      response 200, 'ok.' do
-        xit
+      response 201, 'created.（帳號不存在時直接註冊）' do
+        let(:payload) { { name: "player-#{SecureRandom.hex(4)}", password: 'password' } }
+
+        run_test!
+      end
+
+      response 200, 'ok.（既有帳號登入）' do
+        let(:existing_user) do
+          Visitor.create!(name: "player-#{SecureRandom.hex(4)}", password: 'password', role: :user)
+        end
+        let(:payload) { { name: existing_user.name, password: 'password' } }
+
+        run_test!
+      end
+
+      response 400, 'bad request.（新帳號密碼少於 6 碼）' do
+        let(:payload) { { name: "player-#{SecureRandom.hex(4)}", password: 'short' } }
+
+        run_test!
+      end
+
+      response 401, 'unauthorized.（密碼錯誤）' do
+        let(:existing_user) do
+          Visitor.create!(name: "player-#{SecureRandom.hex(4)}", password: 'password', role: :user)
+        end
+        let(:payload) { { name: existing_user.name, password: 'wrong-password' } }
+
+        run_test!
       end
     end
 
@@ -38,7 +67,15 @@ RSpec.describe "#{version}/Users", type: :request do
       produces 'application/json'
 
       response 200, 'ok.' do
-        xit
+        before { user }
+
+        run_test!
+      end
+
+      response 401, 'unauthorized.' do
+        let(:Authorization) { nil }
+
+        run_test!
       end
     end
   end
@@ -51,7 +88,13 @@ RSpec.describe "#{version}/Users", type: :request do
       produces 'application/json'
 
       response 200, 'ok.' do
-        xit
+        run_test!
+      end
+
+      response 401, 'unauthorized.' do
+        let(:Authorization) { nil }
+
+        run_test!
       end
     end
   end

@@ -178,21 +178,6 @@ paths:
       responses:
         '201':
           description: ok.
-    get:
-      summary: 查詢目前遊戲狀態
-      tags:
-      - Games
-      security:
-      - bearerAuth: []
-      parameters:
-      - name: room_id
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: ok.
     delete:
       summary: 結束遊戲
       tags:

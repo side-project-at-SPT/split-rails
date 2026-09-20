@@ -25,18 +25,6 @@ RSpec.describe "#{version}/Games", type: :request do
       end
     end
 
-    get '查詢目前遊戲狀態' do
-      tags 'Games'
-      # description ""
-      security [bearerAuth: []]
-      produces 'application/json'
-      parameter name: :room_id, in: :path, type: :string
-
-      response 200, 'ok.' do
-        xit
-      end
-    end
-
     delete '結束遊戲' do
       tags 'Games'
       # description ""

@@ -7,13 +7,30 @@ RSpec.describe GameChannel, type: :channel do
   let(:actor) { current_visitor(game) }
   let(:opponent) { Visitor.find(game.players.find { |p| p['id'] != actor.id }['id']) }
 
-  describe '#subscribed' do
+  describe '#subscribed / #unsubscribed' do
+    let(:connected_key) { "game_#{game.id}:#{actor.id}:connected" }
+
     it '訂閱該場對局' do
       stub_connection current_user: actor
       subscribe(game_id: game.id)
 
       expect(subscription).to be_confirmed
       expect(subscription).to have_stream_for(game)
+    end
+
+    it '訂閱時把自己標記為連線中' do
+      stub_connection current_user: actor
+      subscribe(game_id: game.id)
+
+      expect($redis.exists?(connected_key)).to be true
+    end
+
+    it '取消訂閱時清掉連線標記' do
+      stub_connection current_user: actor
+      subscribe(game_id: game.id)
+      unsubscribe
+
+      expect($redis.exists?(connected_key)).to be false
     end
   end
 

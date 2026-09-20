@@ -12,15 +12,16 @@ unless ENV.fetch('API_DOC_MODE', nil)
     # 也算進分母（測試環境 eager_load 是關閉的，很多檔案根本不會被載入）。
     # 'rails' profile 其實已經預設了同樣的 glob，這裡寫出來是為了讓這件事
     # 一目了然——沒有它，覆蓋率會只計算被載入過的檔案而虛高。
-    # NOTE: SimpleCov 1.3 起 track_files 更名為 cover、add_filter 更名為 skip。
+    # NOTE: SimpleCov 1.3 起這些方法都改了名：
+    #       track_files -> cover、add_filter -> skip、add_group -> group。
     cover '{app,lib}/**/*.rb'
 
     skip 'app/javascript/'
 
-    add_group '規則引擎', 'app/models/step'
-    add_group 'Domain Command', 'app/lib/domain/split_game/command'
-    add_group 'Domain Query', 'app/lib/domain/split_game/query'
-    add_group 'Channels', 'app/channels'
+    group '規則引擎', 'app/models/step'
+    group 'Domain Command', 'app/lib/domain/split_game/command'
+    group 'Domain Query', 'app/lib/domain/split_game/query'
+    group 'Channels', 'app/channels'
   end
 end
 

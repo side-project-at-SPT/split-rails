@@ -29,6 +29,8 @@ Metrics/BlockLength:
   Exclude:
     - spec/**/*
     - config/routes.rb
+    # rake 的 DSL 本身就是巢狀 block，套這條規則沒有意義
+    - lib/tasks/**/*.rake
 
 Style/Documentation:
   Enabled: false

@@ -1,10 +1,28 @@
 AllCops:
+  # 刻意用 disable 而非 enable：CI 的 rubocop 是阻擋性的閘門，
+  # 若新版 rubocop 一升級就自動啟用新 cop，CI 會無預警變紅。
+  # 要納入新 cop 時再明確開啟。
+  NewCops: disable
   Exclude:
     - db/schema.rb
     - node_modules/**/*
     - vendor/**/*
-  Metrics/MethodLength:
-    Max: 25
+    - bin/**/*
+
+inherit_from:
+  - .rubocop_todo.yml
+
+# NOTE: 這一段原本被巢狀寫在 AllCops 底下，等於完全沒生效
+#       （實際 Max 仍是預設的 10）。移到最上層才會被套用。
+Metrics/MethodLength:
+  Max: 25
+
+# RSpec / rswag 的 DSL 天生每個 describe / path / post 區塊都很長，
+# 對 spec 套用 BlockLength 只會製造雜訊。
+Metrics/BlockLength:
+  Exclude:
+    - spec/**/*
+    - config/routes.rb
 
 Style/Documentation:
   Enabled: false

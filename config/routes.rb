@@ -21,6 +21,10 @@ Rails.application.routes.draw do
           post 'game', to: 'games#create'
           delete 'game', to: 'games#destroy'
           post 'bots', to: 'rooms#bots'
+
+          # 已標示 deprecated，但前端目前仍在呼叫（split-front 的
+          # src/assets/api.js addAiPlayer）。等前端改用 /bots 之後才能移除。
+          post 'ai_players', to: 'rooms#bots'
         end
       end
       resources :games, only: %i[show destroy create] do

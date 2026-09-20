@@ -258,4 +258,27 @@ RSpec.describe "#{version}/Rooms", type: :request do
       end
     end
   end
+
+  path "/api/#{version}/rooms/{id}/ai_players" do
+    let(:id) { room.id }
+
+    post '(即將棄用)新增 AI 玩家' do
+      tags 'Deprecated'
+      security [bearerAuth: []]
+      produces 'application/json'
+      parameter name: :id, in: :path, type: :string
+
+      response 200, 'ok.' do
+        before do
+          room.players << user
+          bot.online!
+        end
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)).to have_key('warning')
+          expect(JSON.parse(response.body)).to have_key('ai_player_id')
+        end
+      end
+    end
+  end
 end

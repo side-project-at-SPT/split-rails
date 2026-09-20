@@ -1,0 +1,410 @@
+# Split 後端遷移與重構計劃
+
+> 目標：升級 Ruby / Rails 版本、清理重構程式碼，並為外部決策服務（jev）接入鋪路。
+
+## 現況快照
+
+| 項目 | 現值 | 目標 |
+|---|---|---|
+| Ruby | 3.3.4 | 3.4.9 |
+| Rails | 7.1.5.1 | 8.1.3.1 |
+| Bundler | 2.5.11 | 隨 Ruby 升級 |
+| branch | `feature/issue-17`（領先 main 3 個 WIP commit，未 merge） | merge 回 main |
+| 測試 | 1027 行，5 個檔案是 `pending` 空殼 | 核心引擎有 characterization test |
+| CI lint | `bundle exec rubocop -f github \|\| true` | 移除 `\|\| true` |
+
+**版本落差**：Rails 7.1（2023-10）→ 8.1（現行），跨 3 個 minor。Ruby 3.3 → 3.4 跨 1 個 minor。
+
+## 執行原則
+
+1. **一次只做一件事**——每個階段可獨立 revert，不把升級和重構混在同一個 commit。
+2. **升級前先有安全網**——目前核心規則引擎（`Step::Play` + `Step::Split`，約 300 行）只有 90 行測試，channel spec 全空。沒有網就升級等於盲跳。
+3. **先刪、再升、最後改**——死碼先刪掉可以縮小遷移面積；結構重構放在升級之後，避免在舊版 Rails 上重構完又為新版慣例再改一次。
+4. **Rails 逐版升級**——7.1 → 7.2 → 8.0 → 8.1，每版用 `new_framework_defaults_*.rb` 漸進開啟，不要一次跳。
+
+---
+
+## Phase 0.0 — 讓開發環境可重現（docker compose）
+
+**動機**：`docker-compose.dev.yml` 原本是壞的，本機 Ruby 也跑不起來，等於沒有可信的基準點。
+所有後續階段的「跑一次測試確認沒壞」都建立在這之上。
+
+### 發現的問題
+
+| # | 問題 | 說明 |
+|---|---|---|
+| 1 | volume 掛錯路徑 | compose 掛 `.:/app`，但 `Dockerfile` 的 `WORKDIR` 是 `/rails` |
+| 2 | 用 production Dockerfile 跑開發 | 該 image 有 `BUNDLE_DEPLOYMENT=1` 和 `BUNDLE_WITHOUT=development`，rubocop / debug / brakeman 都裝不到 |
+| 3 | 沒有 redis service | 但 `config/initializers/redis.rb` 的 `$redis` 和 `cable.yml` 都需要它 |
+| 4 | 測試資料庫沒配 | 原本靠 `DATABASE_URL`，而它只覆蓋「當前 RAILS_ENV」，`RAILS_ENV=test` 跑測試會連到 development 資料庫 |
+| 5 | `.env` 擋住 docker compose | 該檔其實是一段 JS（`const DISCORD_WEBHOOK_URL = "..."`），被誤存成 `.env`；compose 會自動讀它做變數插值而報錯 `key cannot contain a space` |
+| 6 | 本機 RVM ruby 3.3.4 的 OpenSSL 壞了 | `Could not load OpenSSL. You must recompile Ruby with OpenSSL support.`（RVM 編譯時連的 openssl 被 homebrew 升級掉） |
+
+### 處理
+
+- [x] **0.0.1** 新增 `Dockerfile.dev` —— 安裝所有 gem group、不做 `assets:precompile`、`WORKDIR /rails`
+- [x] **0.0.2** 重寫 `docker-compose.dev.yml` —— app + postgres + redis 三個 service，含 healthcheck 與 `depends_on: condition: service_healthy`
+- [x] **0.0.3** `config/database.yml` 改為環境變數驅動（`PG_HOST` / `PG_PORT` / `PG_USERNAME` / `PG_PASSWORD` / `PG_DATABASE` / `PG_DATABASE_TEST`），預設值維持原本的本機行為（`localhost:25432`），dev 與 test 用不同資料庫
+- [x] **0.0.4** `config/cable.yml` 的 development 改讀 `REDIS_URL`（原本硬寫 `redis://localhost:6379/1`）
+- [x] **0.0.5** `.env` 改名為 `.env.discord.bak`（未刪除；該檔未被 git 追蹤，也沒有任何程式讀它——沒有 dotenv gem，GitHub workflow 用的是 `secrets.*`）
+- [x] **0.0.6** 驗證通過：`68 examples, 0 failures, 21 pending`（見下方基準線）
+- [ ] **0.0.7** 把跑法寫進 `README.md` / `docs/development.md`
+
+### 對外 port 對照
+
+本機已有 postgres 佔用 `5432` 與 `25432`、redis 佔用 `6379`，compose 刻意避開：
+
+| service | container | host |
+|---|---|---|
+| app | 3000 | 3000 |
+| db (postgres:14) | 5432 | **25433** |
+| redis (redis:7-alpine) | 6379 | **26379** |
+
+### 常用指令
+
+```bash
+docker compose -f docker-compose.dev.yml up                                  # 起服務
+docker compose -f docker-compose.dev.yml run --rm app bundle exec rspec      # 跑測試
+docker compose -f docker-compose.dev.yml exec app bin/rails console          # console
+docker compose -f docker-compose.dev.yml down -v                             # 連資料一起清掉
+```
+
+> **Ruby 版本**：`Dockerfile.dev` 的 `ARG RUBY_VERSION` 與 `.ruby-version` 一致（目前 3.3.4）。
+> Phase 2 升級時兩處一起改。本機的 RVM ruby 不再是必要條件。
+
+---
+
+## Phase 0 — 建立安全網
+
+**這是兩個目標（升級、重構）的共同前提，必須最先做。**
+
+### 已驗證的測試基準線（2026-09-20，docker compose，Ruby 3.3.4 / Rails 7.1.5.1）
+
+```
+68 examples, 0 failures, 21 pending
+```
+
+**測試是綠的，但覆蓋率比檔案行數看起來的少很多**：
+
+| 事實 | 數字 |
+|---|---|
+| 全套 spec 行數 | 1027 |
+| 實際執行的 example | 47 |
+| **全套 `expect` 呼叫總數** | **32** |
+| pending | 21（6 個 `pending` 空殼檔 + **15 個寫死的 `xit`**） |
+
+`xit` 分佈（**不是條件式的，是直接寫死停用**）：
+
+- `spec/requests/api/v1/rooms_spec.rb` — 3 處
+- `spec/requests/api/v1/games_spec.rb` — 5 處
+- `spec/requests/api/v1/preferences_spec.rb` — 3 處
+- `spec/requests/api/v1/users_spec.rb` — 3 處
+- `spec/lib/domain/split_game/query_spec.rb` — 1 處 ⚠️
+
+> ⚠️ **最後那個最要命**：`ShowAvailableSplitAction`（合法動作產生器，jev 接入的核心）
+> 唯一的測試被 `xit` 停用了。
+
+### 更糟的是：有些「通過」的測試其實沒有斷言
+
+`spec/lib/domain/split_game/query_spec.rb:25`：
+
+```ruby
+it 'shows the boundary' do
+  described_class::ShowBoundary.new(game:).call.eql?(result)   # ← 沒有 expect
+end
+```
+
+`.eql?` 的回傳值沒有被 `expect` 包起來，所以這個測試只要「不拋例外」就會綠。
+它**什麼都沒有驗證**。被 `xit` 的那個 `ShowAvailableSplitAction` 測試同樣如此
+（而且 `.eql?(true)` 拿來比對 Array 永遠是 false）。
+
+### 真正有效的測試在哪
+
+- ✅ `spec/models/step_spec.rb`（90 行）—— 真的有斷言，涵蓋「放兩堆 → 分一次 → 羊總數守恆」的 smoke path
+- ✅ `spec/lib/domain/common_spec.rb`（78 行）—— 六角座標規則
+- ✅ `spec/requests/api/v1/bots_spec.rb`（198 行）—— Bot CRUD 大致有測
+- ❌ 規則引擎（`Step::Play` / `Step::Split` 約 300 行）只有上面那個 smoke path
+- ❌ 三個 channel spec 全空，而 channel 是實際主要入口
+- ❌ `ShowAvailableSplitAction` 零有效覆蓋
+
+### 待辦（已依上述事實調整優先序）
+
+- [ ] **0.1** 讓 `ShowAvailableSplitAction` 有真正的測試（**最優先**——它是 jev 接入的核心，目前零覆蓋）
+      - 解除 `query_spec.rb:55` 的 `xit`
+      - 把 `.eql?(...)` 改成真正的 `expect(...).to eq(...)`
+      - 順手修 `ShowBoundary` 那個同樣沒有斷言的測試
+- [ ] **0.2** 清點 15 個 `xit`：逐一判斷是「壞掉待修」還是「已不適用該刪」
+      - `games_spec.rb` 的 5 個有兩個是測 `play-unit` / `split`——那兩個 endpoint 在 Phase 1 會被刪（B-5），所以測試也一起刪
+- [ ] **0.3** CI 的 rubocop 拿掉 `|| true`
+      - 先跑 `bundle exec rubocop --auto-gen-config` 產生 `.rubocop_todo.yml`，把現存違規凍結成基準
+      - 之後新增的違規才會擋 PR
+- [ ] **0.4** 加入 SimpleCov，記錄當前覆蓋率作為基準線
+- [ ] **0.5** **用 `game_steps` 真實快照寫 characterization test**（本階段最重要的一項）
+      - `game_steps` 每一步都存了完整 `pastures` 快照 + `action`，等於天然的 fixture
+      - 產生方式：跑 N 盤隨機對局，把每步的 `(pastures_before, action, pastures_after)` 匯出成 fixture 檔
+      - 斷言：把 `pastures_before` + `action` 餵給 `Step::Play` / `Step::Split`，輸出必須等於 `pastures_after`
+      - **這份 fixture 之後 jev 服務的 Python 模擬器也要用**（見 Phase 8），一魚兩吃
+- [ ] **0.6** 補 channel spec（目前三個全是 `pending` 空殼，而 channel 是實際主要入口）
+      - `game_channel`：`place_stack` / `split_stack` 的 happy path
+      - `game_channel`：不是你的回合時應被拒絕
+      - `room_channel`：ready → 開局流程
+
+**驗收**：`bundle exec rspec` 全綠、覆蓋率基準已記錄、CI lint 不再 `|| true`。
+
+---
+
+## Phase 1 — 止血與清理
+
+低風險，只刪不改（除了三個明確的 bug），目的是縮小後續遷移面積。
+
+### 1a. 修 Bug
+
+- [ ] **B-1** `app/models/game.rb:138` — `@previous_pastures` 在 `Game` 從未賦值，分割被包圍的堆時會 `NoMethodError`
+      - 成因：這段除錯 log 是從 `Step::Split` 複製過來的，那邊有這個 ivar，複製時沒改
+      - 修法：改用 `pastures`，或直接刪掉這段 debug log
+- [ ] **B-7** `app/channels/game_channel.rb:108` — `player_left_game` 的 redis key 多打一個 `@`
+      - `"@game_#{game_id}:#{player_id}:connected"` vs 寫入時的 `"game_#{...}"`
+      - 後果：玩家離線狀態刪不掉，`player_is_connected?` 永遠回 true
+- [ ] **B-2** Bot 上線機制 —— **已決策：方案 B，由 jev 服務自己宣告**（見 D-1）
+      - 問題：`rooms_controller.rb:90` 的 `Bot.online.sample` 永遠找不到 bot，
+        因為沒有任何 production 程式碼會把 `bots.status` 設成 `online`（只有 spec 會）
+      - 後果：`POST /api/v1/rooms/:id/bots` 永遠回 `"No AI player available"`
+      - 修法：`BotsController#bot_params` 的 permit 清單加上 `:status`
+        （目前是 `:name, :webhook_url, :concurrent_number`）——就這一行
+      - jev 服務啟動時打 `PATCH /api/v1/bots/:id {status: "online"}`，關閉時設回 `offline`
+      - Phase 1 期間 jev 服務還不存在，先用 `rails console` 或手動 `PATCH` 設 online 來驗證流程
+
+### 1b. 刪死碼
+
+- [ ] `Game#new_step`（`game.rb:60`）— 零呼叫者，且 `Step.new` 必炸（`Step` 是 module 不是 class）
+- [ ] `Game#calculate_current_player_index`（`game.rb:217`）— private，零呼叫者
+- [ ] `app/models/grid.rb` — 空 class
+- [ ] `BaseStep#place_pasture` — `raise 'Not implemented'`，零呼叫者
+- [ ] `Step::Split#check_blocked?` — `return false`，零呼叫者
+- [ ] `Domain::SplitRoom::Command::KickPlayer` — 內容幾乎全註解掉
+- [ ] `LobbyChannel#subscribed` 的 `"Hello, World!"` 廣播
+- [ ] **壞掉的 API**：`games_controller#play` / `#split` + 路由 `POST /rooms/:id/game/play-unit`、`/game/split`
+      - 這兩個往 `has_many :steps`（GameStep）塞 raw Hash，必定 raise
+      - 是 `GameStep` 模型出現前的舊寫法，已被 `#place_stack` / `#split_stack` 取代
+- [ ] deprecated 路由 `POST /rooms/:id/ai_players`（自己標了 deprecated）
+- [ ] `Bot` 的舊 enum 語法（`bot.rb:5`）改成 7.1 風格
+      - commit `0b96093 🎨 use new enum style` 漏掉這個檔；`Visitor` / `GameStep` 都已改
+
+### 1c. 收攏分支
+
+- [ ] merge `feature/issue-17` 回 `main`
+
+**驗收**：測試全綠；手動開一局含 AI 的對局能從頭跑到結束。
+
+---
+
+## Phase 2 — Ruby 3.3.4 → 3.4.9
+
+**先升 Ruby 再升 Rails**：Rails 7.1.5 已支援 Ruby 3.4，可以獨立驗證，把變因分開。
+（本機已是 3.4.4；3.5.0 目前只有 preview1，不納入。）
+
+- [ ] **2.1** `.ruby-version` → `ruby-3.4.9`
+- [ ] **2.2** `Dockerfile` 的 `ARG RUBY_VERSION=3.3.4` → `3.4.9`
+      - CI 是 `ruby-version: .ruby-version`，不用另外改
+- [ ] **2.3** `bundle install` 重建 `Gemfile.lock`
+- [ ] **2.4** 逐項檢查 Ruby 3.4 行為變化
+      - **`Hash#inspect` 格式變了**（`{a: 1}` 取代 `{:a=>1}`）→ 檢查是否有測試在比對 inspect 字串
+      - **frozen string literal**：用 `RUBYOPT=--enable-frozen-string-literal bundle exec rspec` 跑一次，看有沒有原地修改字串字面量的地方
+      - bundled gems 外移（ostruct / csv 等）：**已確認本專案未使用**，無風險
+
+### ⚠️ 已知地雷：concurrent-ruby × logger
+
+`concurrent-ruby` 1.3.5 移除了對 `logger` 的 require，在 Rails 7.1 會導致 boot 失敗：
+
+```
+uninitialized constant ActiveSupport::LoggerThreadSafeLevel::Logger
+```
+
+目前 `Gemfile.lock` 鎖在 `concurrent-ruby (1.3.4)`，且 `logger (1.6.4)` 已在依賴樹中，**暫時安全**。
+若 `bundle update` 後踩到，在 Gemfile 明確加一行 `gem "logger"` 即可。
+
+**驗收**：本機 `rspec` 綠 + CI 綠 + `docker-compose -f docker-compose.dev.yml build` 成功。
+
+---
+
+## Phase 3 — Rails 7.1.5.1 → 7.2.3.2
+
+- [ ] **3.1** Gemfile → `gem 'rails', '~> 7.2.3'`，`bundle update rails`
+- [ ] **3.2** `bin/rails app:update`，**逐一檢視 diff，不要全盤接受**
+      - 這個專案的 `config/` 有不少手動調整（`time_zone`、`autoload_lib`、Rack::Attack middleware）
+- [ ] **3.3** 保持 `config.load_defaults 7.1` 不動，改用 `config/initializers/new_framework_defaults_7_2.rb` **逐項開啟**，每開一項跑一次測試
+- [ ] **3.4** 全部開完且測試綠之後，`load_defaults` 提到 `7.2`，刪掉 `new_framework_defaults_7_2.rb`
+
+### ⚠️ 地雷：`allow_browser`
+
+Rails 7.2 的**新專案樣板**會在 `ApplicationController` 加：
+
+```ruby
+allow_browser versions: :modern
+```
+
+`app:update` 不會動 `ApplicationController`，但**如果你對照新樣板手動補設定，這一行千萬不要加**。
+這是一個 API + WebSocket 專案，加上去會擋掉所有非瀏覽器 client——包括 GaaS、以及之後的 jev 服務。
+
+---
+
+## Phase 4 — Rails 7.2 → 8.0.5.1
+
+節奏同 Phase 3（`app:update` → `new_framework_defaults_8_0.rb` 逐項開 → 提升 `load_defaults`）。
+
+Rails 8 的重大變化與本專案的關係：
+
+| 變化 | 對本專案的影響 | 建議 |
+|---|---|---|
+| **Propshaft 取代 Sprockets** | 前端是獨立的 Vue app，Rails 這邊幾乎沒有 asset（只有幾個 erb debug 頁） | 順手評估拿掉 `sprockets-rails` / `importmap-rails` / `turbo-rails` / `stimulus-rails` / `tailwindcss-rails` |
+| **Solid Cable 成為 ActionCable 預設** | 本專案用 redis adapter | **可以不動**，redis adapter 在 Rails 8 仍支援 |
+| **Solid Queue 成為 ActiveJob 預設** | 本專案目前完全沒有 job backend | Phase 7 要引入時，Solid Queue 最省事（不用再加 Sidekiq + 另一個 Redis） |
+| **Kamal / Thruster** | 部署在 Zeabur | 不需要 |
+| **Ruby >= 3.2 要求** | Phase 2 已滿足 | — |
+
+- [ ] **4.1** `bundle update rails` → 8.0.5
+- [ ] **4.2** `bin/rails app:update`，檢視 diff
+- [ ] **4.3** `new_framework_defaults_8_0.rb` 逐項開
+- [ ] **4.4** 決定 Sprockets 去留（見文末決策點）
+- [ ] **4.5** `load_defaults 8.0`
+
+---
+
+## Phase 5 — Rails 8.0 → 8.1.3.1
+
+- [ ] **5.1** `bundle update rails` → 8.1.3
+- [ ] **5.2** `bin/rails app:update`
+- [ ] **5.3** `new_framework_defaults_8_1.rb` 逐項開
+- [ ] **5.4** `load_defaults 8.1`
+- [ ] **5.5** 全面 `bundle update`，把其他 gem 也帶到最新
+      （`rspec-rails` 8.0.4 / `rswag` 2.17.0 / `rack-attack` 6.8.0 都已支援 Rails 8）
+
+**驗收**：本機 + CI + docker + 一場完整對局，四處都通。
+
+---
+
+## Phase 6 — 結構重構
+
+升級完成後再做，避免在舊版 Rails 上重構完又改一次。
+
+- [ ] **S-1 抽出 `is_blocked` 重算**（最優先）
+      - `step/play.rb:64-82` 和 `step/split.rb:118-136` 是**逐字相同**的一段
+      - 程式碼裡自己標了 `# FIXME: duplicated code, should be extracted to a method`
+      - 抽成 `Domain::Common.recalculate_blocked!(around:, pastures:)`，成為唯一來源
+      - 理由：之後 jev 服務的 Python 模擬器還要再寫第三份，來源必須先收斂成一份
+- [ ] **S-2 驗證邏輯收斂**
+      - `Game#split_stack` 和 `Step::Split#split_stack` 各做一次顏色歸屬 / blocked / amount > 1 檢查
+      - 收斂到 `Step::Split` 一處，`Game#split_stack` 變薄
+- [ ] **S-5 事件 dispatch 收斂**
+      - `GameStackPlacedEvent` + `GameTurnStartedEvent` 在 `games_controller`、`game_channel`、`command/play.rb` 各寫一次
+      - 任何一處漏掉，前端就收不到更新 → 收進 Step 層或 command 層
+- [ ] **S-3 `Room` → `Game` 職責搬移**
+      - `generate_players` / `start_new_game` 上面都掛著 `# TODO: move to Game model`
+- [ ] **S-6 封裝 `$redis`**
+      - 房間倒數、GaaS token、大廳線上名單、地圖策略旗標全靠全域變數，key 字串散落各處
+      - （B-7 那個多打的 `@` 就是這樣來的）
+- [ ] **S-7 決定入口架構**
+      - 同一操作有 HTTP（`games_controller#place_stack`）和 WebSocket（`game_channel#place_stack`）兩條路
+      - 行為還不一致：channel 版會 `reload` 且驗 current_player，controller 版不驗
+      - 前端實際只用 WebSocket
+- [ ] **B-6 實作移動合法性驗證**
+      - `step/split.rb:158` `continuous_path?` 直接 `return true`（第 82 行還留著 TODO）
+      - `game.rb:42` `valid_position?` 直接 `return true`
+      - 目前沒出事是因為只有內部正確的 `ShowAvailableSplitAction` 在餵座標
+      - **接上外部服務前必須處理**——建議做成 legal-actions whitelist 比對（比實作路徑演算法快，且能順帶處理「模型回垃圾就降級」）
+
+---
+
+## Phase 7 — 非同步化與可重現性
+
+這一階段是 jev 實驗的前提，不屬於「整理」，但排在這裡收尾。
+
+- [ ] **S-4a** `Room#countdown` 的 `sleep 1`（`room.rb:105`）
+      - 被 `room_channel#ready` 的 while loop 呼叫，開局倒數 5 秒期間佔住一條 ActionCable 執行緒
+- [ ] **S-4b** AI 遞迴鏈改走 ActiveJob
+      - `Play → Move → Split → Move → …` 目前全程同步，跑在 WebSocket handler 內
+      - 這是 memo 實驗二（Depth 2/3）的天花板
+- [ ] **B-3 / B-4 可重現的隨機**
+      - `Room#generate_players` 的 `COLOR.shuffle` 完全不吃 seed
+      - `srand(@seed)` 在 `initialize_map_by_system` 才呼叫，執行順序在 `generate_players` **之後**
+      - 後果：同一 seed 開兩次，地圖一樣但顏色分配不同 → **無法重現對局**
+      - 另外 `srand` 汙染全域 RNG，多場並行時會互相干擾
+      - 修法：改用 `Random.new(seed)` 局部產生器，seed 貫穿 `generate_players` + 地圖生成
+      - **這是 memo 實驗三（對同一盤面比較不同策略）的硬前提**
+- [ ] **對局結果落盤**
+      - 目前 `games` 只有 `is_finished`，沒有勝負 / 佔格數
+      - memo 第 4 點「線上學習」需要這個
+
+---
+
+## Phase 8 — jev 接入（另立計劃，此處僅列相依）
+
+接入前必須完成的前置項：
+
+| 前置 | 在哪個 Phase |
+|---|---|
+| Bot 上線機制可用（jev 啟動時 `PATCH` 設 online） | Phase 1（B-2） |
+| 移動合法性 whitelist | Phase 6（B-6） |
+| 對局可重現 | Phase 7（B-3/B-4） |
+| `Bot#generate_grid_to_place_stack` 改 POST + 真的送 body | Phase 8 |
+| `Game#game_data` 補 players / 自己的顏色 / legal_actions | Phase 8 |
+| `ShowAvailableSplitAction` 補「分幾隻」這一維 | Phase 8 |
+| `command/play.rb` / `command/split.rb` 真的採用 webhook 回傳值 | Phase 8 |
+
+> 註：`Game#game_config` 已經存在且已隨事件廣播（players 含 id / nickname / color / character / role），
+> 補 `game_data` 時可直接沿用，不必重寫。
+
+---
+
+## 決策點
+
+### D-1　Bot 上線機制怎麼做？　✅ **已決定：方案 B**
+
+> **結論**：由 jev 服務自己宣告上線／下線。Rails 只需在 `BotsController#bot_params` 的
+> permit 清單加上 `:status`。
+
+| 方案 | 說明 | |
+|---|---|---|
+| A. 建立時預設 `online` | 最簡單，但 jev 服務掛掉時 Rails 不知道，照樣派它上場，每手 timeout 5 秒後 fallback 隨機 | |
+| **B. jev 服務啟動時打 `PATCH /api/v1/bots/:id` 設 online** | **成本一行 permit。把「這個 bot 能不能用」的判斷交給唯一知道答案的一方** | ✅ |
+| C. 加 heartbeat endpoint + TTL | 最完整，能正確處理 `kill -9`，但現階段過度設計 | |
+
+**已知限制**：方案 B 在服務被 `kill -9` 時會永遠停在 `online`。等 Phase 8 真的接上 jev、
+確認會踩到這個問題時，再往上疊 heartbeat（C 是疊在 B 上面，不是重做）。
+
+**附帶問題（Phase 8 再處理）**：`Bot.online.sample` 是從全系統的 online bot 隨機挑，
+不分擁有者、不分策略。memo 實驗三要比較不同策略時，會需要能指定加哪一個 bot 進房間。
+
+### D-2　HTTP API 那套要不要留？（影響 Phase 6 S-7）
+
+前端只用 WebSocket。`games_controller` 的 `place_stack` / `split_stack` 是重複實作且驗證較弱。
+
+### D-3　Sprockets 要不要拿掉？（影響 Phase 4）
+
+前端是獨立 Vue app，Rails 這邊只有幾個 erb debug 頁。拿掉 `sprockets-rails` + `importmap-rails` + `turbo-rails` + `stimulus-rails` + `tailwindcss-rails` 可以大幅簡化 Dockerfile（省掉 `assets:precompile`）。
+
+### D-4　ActiveJob backend 選哪個？（影響 Phase 7）
+
+Solid Queue（Rails 8 預設，用現有 PostgreSQL，不用加元件）vs Sidekiq（生態成熟，但要再一個 Redis）。
+
+---
+
+## 風險清單
+
+| 風險 | 階段 | 緩解 |
+|---|---|---|
+| 核心引擎無測試，重構後行為悄悄改變 | 全程 | Phase 0.5 的 characterization test 是唯一保險 |
+| `concurrent-ruby` 1.3.5 導致 Rails 7.1 boot 失敗 | Phase 2 | Gemfile 加 `gem "logger"` |
+| 誤加 `allow_browser` 擋掉 API / WebSocket client | Phase 3 | 不要動 `ApplicationController` |
+| `app:update` 覆蓋手動調整的 config | Phase 3/4/5 | 逐一檢視 diff，不用 `--force` |
+| 一次開啟太多 framework defaults，出錯難定位 | Phase 3/4/5 | `new_framework_defaults_*.rb` 逐項開，每項跑一次測試 |
+| rubocop todo 基準凍結後就永遠不修 | Phase 0 | 每個 Phase 順手清掉當階段碰到的檔案 |
+
+---
+
+## 建議節奏
+
+Phase 0 和 Phase 1 建議一起排，做完就有一個「能跑完一局含 AI 對局、且有測試網」的基準點——
+從那裡開始升級，每一步出問題都能立刻知道是哪一步造成的。
+
+Phase 2–5 的升級本身多半是機械性的，真正花時間的是 Phase 0 的測試補齊（見上方基準線——目前全套只有 32 個 `expect`）。

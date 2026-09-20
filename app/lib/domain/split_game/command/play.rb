@@ -52,7 +52,7 @@ module Domain
           Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
 
           # trigger the next player to play
-          Domain::SplitGame::Command::Move.new(game: @game, player: @game.current_player).call
+          Domain::SplitGame::Command::Move.trigger_next_player(game: @game)
         end
       end
     end

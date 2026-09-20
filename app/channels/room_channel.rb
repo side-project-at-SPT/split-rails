@@ -104,8 +104,7 @@ class RoomChannel < ApplicationCable::Channel
     dispatch_to_lobby('game_started', room)
 
     # trigger the first player to make a move
-    current_player = room.games.last.current_player
-    Domain::SplitGame::Command::Move.new(game: room.games.last, player: current_player).call
+    Domain::SplitGame::Command::Move.trigger_next_player(game: room.games.last)
   end
 
   def close_game

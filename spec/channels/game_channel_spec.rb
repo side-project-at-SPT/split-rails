@@ -23,12 +23,7 @@ RSpec.describe GameChannel, type: :channel do
       subscribe(game_id: game.id)
     end
 
-    # B-10：成功移動後，channel 無條件呼叫 Domain::SplitGame::Command::Move
-    # 觸發「下一位玩家」，但 Move#initialize 只接受 role 為 ai / test_dummy
-    # 的玩家，人對人的對局每一步都會拋 NotAiPlayerError。
-    # 移動本身已經存檔、事件也已廣播，炸的是之後那一行。
     it '輪到自己時可以放置' do
-      pending 'B-10: 人對人的對局在成功移動後會拋 NotAiPlayerError'
       grid = any_empty_grid(game)
 
       expect { perform :place_stack, { 'x' => grid['x'], 'y' => grid['y'] } }
@@ -63,12 +58,7 @@ RSpec.describe GameChannel, type: :channel do
   describe '#split_stack' do
     before { advance_to_split_phase(game) }
 
-    # B-10：成功移動後，channel 無條件呼叫 Domain::SplitGame::Command::Move
-    # 觸發「下一位玩家」，但 Move#initialize 只接受 role 為 ai / test_dummy
-    # 的玩家，人對人的對局每一步都會拋 NotAiPlayerError。
-    # 移動本身已經存檔、事件也已廣播，炸的是之後那一行。
     it '輪到自己時可以分割，且羊的總數守恆' do
-      pending 'B-10: 人對人的對局在成功移動後會拋 NotAiPlayerError'
       mover = current_visitor(game.reload)
       stub_connection current_user: mover
       subscribe(game_id: game.id)

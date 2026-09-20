@@ -53,7 +53,7 @@ class GameChannel < ApplicationCable::Channel
     Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
 
     # trigger the next player's turn
-    Domain::SplitGame::Command::Move.new(game: @game, player: @game.current_player).call
+    Domain::SplitGame::Command::Move.trigger_next_player(game: @game)
   end
 
   def split_stack(data)
@@ -98,7 +98,7 @@ class GameChannel < ApplicationCable::Channel
       Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
 
       # trigger the next player's turn
-      Domain::SplitGame::Command::Move.new(game: @game, player: @game.current_player).call
+      Domain::SplitGame::Command::Move.trigger_next_player(game: @game)
     end
   end
 

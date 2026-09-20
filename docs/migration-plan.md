@@ -196,7 +196,46 @@ end
       > Phase 8 真的送出 payload 時，那個底線要記得拿掉。
       - 先跑 `bundle exec rubocop --auto-gen-config` 產生 `.rubocop_todo.yml`，把現存違規凍結成基準
       - 之後新增的違規才會擋 PR
-- [ ] **0.4** 加入 SimpleCov，記錄當前覆蓋率作為基準線
+- [x] **0.4** ~~加入 SimpleCov，記錄當前覆蓋率作為基準線~~ ✅ **完成**
+
+      ```
+      Line coverage:   873 / 1587  (55.00%)
+      Branch coverage: 180 /  379  (47.49%)
+      ```
+
+      設定重點（都寫在 `spec/rails_helper.rb`）：
+
+      - SimpleCov 必須在任何應用程式碼被 `require` 之前啟動，所以放在檔案最上方
+      - `API_DOC_MODE` 時跳過——產生 swagger 是 dry run，不實際送請求
+      - 明確寫出 `cover '{app,lib}/**/*.rb'`：會把「磁碟上存在但測試從未載入」
+        的檔案也算進分母。測試環境 `eager_load` 是關閉的，少了它覆蓋率只會
+        計算被載入過的檔案而虛高（'rails' profile 已預設同樣的 glob，
+        寫出來是為了讓這個前提一目了然）
+      - **SimpleCov 1.3 起 `track_files` 更名為 `cover`、`add_filter` 更名為 `skip`**，
+        舊名稱只留 deprecation 警告
+
+      **最薄的地方（依覆蓋率排序）**：
+
+      | 檔案 | 覆蓋率 |
+      |---|---|
+      | `app/channels/room_channel.rb` | 14.3% |
+      | `app/channels/game_channel.rb` | 17.4% |
+      | `app/channels/lobby_channel.rb` | 29.4% |
+      | `app/controllers/api/v1/users_controller.rb` | 43.5% |
+      | `app/lib/api/json_web_token.rb` | 50.0% |
+      | `app/models/room.rb` | 59.2% |
+
+      > channel 是實際主要入口，卻是覆蓋率最低的三個檔案——直接印證 0.6 的必要性。
+
+      **18 / 61 個檔案在測試中從未被載入**，其中要注意的：
+
+      - ⚠️ `app/lib/domain/split_game/command/split.rb` —— **AI 的分割決策指令，
+        也就是之後要呼叫 jev 的地方，零覆蓋**
+      - `app/controllers/api/v1/games_controller.rb` —— 對應 B-9
+      - `app/channels/application_cable/connection.rb` —— WebSocket 認證
+      - `app/lib/domain/game_{created,end,initialized,reset,stack_splitted}_event.rb` —— 5 個事件類別
+      - `app/controllers/{games,rooms,visitors,sessions,home}_controller.rb` —— 舊的 HTML controller
+      - `app/models/grid.rb`、`app/models/ai_player.rb` —— 死碼（Phase 1 會刪）
 - [ ] **0.5** **用 `game_steps` 真實快照寫 characterization test**（本階段最重要的一項）
       - `game_steps` 每一步都存了完整 `pastures` 快照 + `action`，等於天然的 fixture
       - 產生方式：跑 N 盤隨機對局，把每步的 `(pastures_before, action, pastures_after)` 匯出成 fixture 檔

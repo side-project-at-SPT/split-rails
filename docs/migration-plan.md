@@ -89,16 +89,16 @@ docker compose -f docker-compose.dev.yml down -v                             # �
 | 事實 | 數字 |
 |---|---|
 | 全套 spec 行數 | 1027 |
-| 實際執行的 example | 47 → **55**（Phase 0.1 後） |
+| 實際執行的 example | 47 → 55（0.1）→ **74**（0.2） |
 | **全套 `expect` 呼叫總數** | **32** |
-| pending | 21 → **20**（6 個 `pending` 空殼檔 + 14 個寫死的 `xit`） |
+| pending | 21 → 20（0.1）→ **11**（0.2：6 個空殼檔 + `games_spec` 的 5 個） |
 
 `xit` 分佈（**不是條件式的，是直接寫死停用**）：
 
-- `spec/requests/api/v1/rooms_spec.rb` — 3 處
-- `spec/requests/api/v1/games_spec.rb` — 5 處
-- `spec/requests/api/v1/preferences_spec.rb` — 3 處
-- `spec/requests/api/v1/users_spec.rb` — 3 處
+- ~~`spec/requests/api/v1/rooms_spec.rb` — 3 處~~ ✅ Phase 0.2 已實作
+- `spec/requests/api/v1/games_spec.rb` — 5 處 ⚠️ 端點本身是壞的，見 B-9
+- ~~`spec/requests/api/v1/preferences_spec.rb` — 3 處~~ ✅ Phase 0.2 已實作
+- ~~`spec/requests/api/v1/users_spec.rb` — 3 處~~ ✅ Phase 0.2 已實作
 - ~~`spec/lib/domain/split_game/query_spec.rb` — 1 處~~ ✅ Phase 0.1 已處理
 
 > ⚠️ **最後那個最要命**：`ShowAvailableSplitAction`（合法動作產生器，jev 接入的核心）
@@ -138,9 +138,35 @@ end
         硬編碼顏色的測試本質上不穩定
       - **順帶揪出 B-8**（見 1a），已修並留下迴歸測試
       - 基準線變化：`68 → 75 examples, 0 failures, 21 → 20 pending`
-- [ ] **0.2** 清點 15 個 `xit`：逐一判斷是「壞掉待修」還是「已不適用該刪」
-      - `games_spec.rb` 的 5 個有兩個是測 `play-unit` / `split`——那兩個 endpoint 在 Phase 1 會被刪（B-5），所以測試也一起刪
+- [x] **0.2** ~~清點 14 個 `xit`~~ ✅ **完成（9 個已實作，5 個移交 Phase 1）**
+
+      **結論：這些 `xit` 不是「被停用的測試」，而是 rswag 的文件骨架**——
+      `response` 區塊寫了，但 `run_test!` 從來沒補上：
+
+      ```ruby
+      response 200, 'ok.' do
+        xit                      # ← placeholder
+      end
+      ```
+
+      對照 `bots_spec.rb` 的可運作寫法是 `let(:payload) { ... }` + `run_test!`。
+      所以正確處置是實作它們，刪掉會連 API 文件一起少掉。
+
+      **已實作 9 個**（users 3 / preferences 3 / rooms 3），並補上對應的錯誤情境，
+      總計新增 10 個 example。過程中修掉兩個「原本無法實作」的成因：
+
+      - `rooms_spec` 的 `POST /rooms` body 參數叫 `:room`，與最上層的
+        `let(:room)`（一筆 Room 記錄）撞名，rswag 會把 AR 物件當 request body 送出
+      - `users_spec` 的 body 參數叫 `:user`，同樣與 `let(:user)` 撞名
+
+      兩處都改名為 `:payload`（`in: :body` 的參數名不會出現在 OpenAPI 3 輸出中，
+      改名對文件無影響）。
+
+      **`games_spec.rb` 的 5 個移交 Phase 1**——見下方 B-9。
 - [ ] **0.3** CI 的 rubocop 拿掉 `|| true`
+      - 先把 `spec/**/*` 從 `Metrics/BlockLength` 排除——RSpec / rswag 的 DSL
+        天生每個 `describe` / `path` / `post` 區塊都很長，這是標準做法，
+        不先排除會把大量雜訊凍進 todo 檔
       - 先跑 `bundle exec rubocop --auto-gen-config` 產生 `.rubocop_todo.yml`，把現存違規凍結成基準
       - 之後新增的違規才會擋 PR
 - [ ] **0.4** 加入 SimpleCov，記錄當前覆蓋率作為基準線
@@ -191,6 +217,18 @@ end
       - `Game#random_split_stack` 早就是正確過濾的，只有這個 query 不一致
       - ⚠️ 對 jev 接入特別關鍵：合法動作清單是要交給外部決策模型的輸入，
         清單裡混進不合法的選項，模型選中就會讓對局停住
+
+- [ ] **B-9** `games_spec.rb` 文件化的 5 個端點全是壞的（Phase 0.2 清點時發現）
+      - `GET /api/v1/rooms/{room_id}/game`（查詢目前遊戲狀態）—— **路由根本不存在**。
+        swagger 對外發布了一個必定 404 的 API
+      - `DELETE /rooms/:id/game`、`POST /rooms/:id/game/play-unit`、`POST /rooms/:id/game/split`
+        —— 三者都走 `before_action :find_game`，而它是 `Game.find_by(id: params[:id])`；
+        這些路由的 `params[:id]` 是 **room id**，不是 game id。等於拿房間 ID 去找對局
+      - `POST /rooms/:id/game`（開始遊戲）→ `games#create`，但該 action 是 GaaS 專用入口：
+        `skip_before_action :load_jwt_request`、讀 `params['players']` / `params['roomId']`、
+        建立**新房間**並回傳 URL。與「開始遊戲」的標題完全不符，且沒帶 players 會直接炸
+      - 處置：`play-unit` / `split` 兩個 endpoint 連同測試刪除（見 B-5）；
+        其餘三個先決定要修路由還是改文件，再實作測試
 
 ### 1b. 刪死碼
 

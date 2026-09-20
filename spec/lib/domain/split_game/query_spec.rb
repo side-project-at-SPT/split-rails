@@ -78,8 +78,8 @@ RSpec.describe Domain::SplitGame::Query do
     # 把回傳的 [origin_grid, x, y] 壓成好讀好比對的形式
     def actions_for(game)
       described_class::ShowAvailableSplitAction.new(game:).call
-        .map { |origin, x, y| [[origin['x'], origin['y']], [x, y]] }
-        .sort
+                                               .map { |origin, x, y| [[origin['x'], origin['y']], [x, y]] }
+                                               .sort
     end
 
     it 'slides to the far end of each open direction' do
@@ -132,20 +132,13 @@ RSpec.describe Domain::SplitGame::Query do
       expect(actions_for(game)).to be_empty
     end
 
-    # --- 以下兩個記錄 B-8，目前為已知 bug ---------------------------------
+    # --- B-8 的迴歸測試 ---------------------------------------------------
     #
-    # ShowAvailableSplitAction 只用顏色過濾，沒有檢查 amount > 1 也沒有檢查
-    # is_blocked，因此會產生不合法的動作。Domain::SplitGame::Command::Split
-    # 用 `available_split_actions.sample` 挑動作，抽中這種動作時
-    # Game#split_stack 會回傳 error，而 handle_split_stack_result 只 log 就
-    # return，不會觸發下一位玩家 —— 遊戲會卡住。
-    #
-    # 修好後這兩個 pending 會自動變成失敗（RSpec 對意外通過的 pending 會報錯），
-    # 屆時移除 pending 這一行即可。
+    # 這兩個情境原本會產生不合法的動作：Command::Split 以 sample 挑動作，
+    # 抽中時 Game#split_stack 回傳 error，而 handle_split_stack_result
+    # 只 log 就 return，不會觸發下一位玩家 —— 遊戲會卡住。
 
     it 'does not offer a stack that has only one sheep' do
-      pending 'B-8: ShowAvailableSplitAction 未檢查 amount > 1'
-
       lay_out(game, { [0, 0] => [my_color, 1] })
 
       # 分割必須在原地至少留一隻，所以 1 隻的堆不可能分割
@@ -153,8 +146,6 @@ RSpec.describe Domain::SplitGame::Query do
     end
 
     it 'does not offer a stack that is already blocked' do
-      pending 'B-8: ShowAvailableSplitAction 未檢查 is_blocked'
-
       lay_out(game, { [0, 0] => [my_color, 1, :blocked] })
 
       expect(actions_for(game)).to be_empty

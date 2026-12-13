@@ -1,9 +1,11 @@
 name: Push Change to Discord Webhook URL
 
+# 2026-12-13 暫停自動通知：feature/issue-17＋chore/rails-8 一次 merge 會有約 50 個 commit，
+# 合成一則訊息會超過 Discord 的 2,000 字上限而失敗。要恢復時把下面的 push 取消註解。
 on:
-  push:
-    branches:
-      - main
+  # push:
+  #   branches:
+  #     - main
 
   # Allow manual trigger
   workflow_dispatch:

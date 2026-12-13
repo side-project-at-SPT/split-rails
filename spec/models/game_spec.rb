@@ -43,6 +43,38 @@ RSpec.describe Game, type: :model do
       expect(game.pastures).not_to be_empty
     end
 
+    # B-3 / B-4：同一個 seed 開兩次要是同一盤，地圖產生的兩種策略都要成立
+    %w[1 2].each do |strategy|
+      it "同一個 seed 開兩次，玩家順序、顏色、先手和地圖都一樣（MAP_GENERATE_STRATEGY=#{strategy}）" do
+        stub_const('ENV', ENV.to_h.merge('MAP_GENERATE_STRATEGY' => strategy))
+        snapshot = lambda do |game|
+          [game.players, game.current_player_index, game.pastures.sort_by { |g| [g['x'], g['y']] }]
+        end
+
+        first = snapshot.call(described_class.start!(room:, seed: 42))
+        srand(Random.new_seed) # 動一下全域亂數，結果不該跟著變
+        second = snapshot.call(described_class.start!(room:, seed: 42))
+
+        expect(second).to eq(first)
+      end
+    end
+
+    it '不同 seed 開出來的地圖不同' do
+      maps = [1, 2].map { |seed| described_class.start!(room:, seed:).pastures.map { |g| [g['x'], g['y']] }.sort }
+
+      expect(maps.first).not_to eq(maps.last)
+    end
+
+    it '開局不會動到全域亂數（B-4：原本 srand(seed) 會重設整個 process 的亂數）' do
+      srand(1234)
+      expected = Array.new(3) { rand(1_000_000) }
+
+      srand(1234)
+      described_class.start!(room:, seed: 42)
+
+      expect(Array.new(3) { rand(1_000_000) }).to eq(expected)
+    end
+
     it 'Room#start_new_game 沒給 seed 時用房間的建立時間' do
       allow(described_class).to receive(:start!).and_call_original
 

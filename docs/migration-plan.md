@@ -800,7 +800,9 @@ Rails 8 的重大變化與本專案的關係：
       job 帶排程當下的步數，過時或重複執行就跳過。dev 實測 AI 對 AI 由 job 一路下到 game_over
       - `Play → Move → Split → Move → …` 目前全程同步，跑在 WebSocket handler 內
       - 這是 memo 實驗二（Depth 2/3）的天花板
-- [ ] **B-3 / B-4 可重現的隨機**
+- [x] **B-3 / B-4 可重現的隨機**——2026-12-13 完成：顏色 `shuffle(random: Random.new(seed))`、地圖用自己的 `Random.new(seed)`，拿掉 `srand`；
+      測試鎖定「同 seed 兩次同一盤（兩種地圖策略）」與「開局不動全域亂數」。同 seed 的地圖與修改前相同（`Random.new(seed)` 與 `srand(seed)` 序列一致）。
+      **未處理**：兩人局先手不隨 seed 變（見下方），改了會改變遊戲行為，留給使用者決定
       - `Room#generate_players` 的 `COLOR.shuffle` 完全不吃 seed
       - `srand(@seed)` 在 `initialize_map_by_system` 才呼叫，執行順序在 `generate_players` **之後**
       - 後果：同一 seed 開兩次，地圖一樣但顏色分配不同 → **無法重現對局**

@@ -1,7 +1,9 @@
 module Step
   class InitializeMapBySystem < BaseStep
     def initialize(game, params = {})
-      @seed = params[:seed]
+      # 地圖用自己的 Random（B-4）：原本 srand(seed) 會改到整個 process 的全域亂數，
+      # 同一個 process 裡其他對局、AI 的隨機選擇都會被牽動。沒給 seed 就隨機
+      @rng = params[:seed] ? Random.new(params[:seed]) : Random.new
       super(game, step_type: 'initialize_map_by_system', **params)
     end
 
@@ -16,8 +18,6 @@ module Step
 
     def initialize_map_by_system
       errors.add(:base, 'The map is already initialized') and return unless @game.game_phase == 'build map'
-
-      srand(@seed) if @seed
 
       # 原本存在 Redis 的 flag_map_generate_strategy；Phase 5b R-2 改成環境變數
       flag_map_generate_strategy = ENV.fetch('MAP_GENERATE_STRATEGY', SIMPLY_RANDOMLY_PLACE_GRID)
@@ -45,7 +45,7 @@ module Step
           { x: i, y: j, is_blocked: false, stack: { color: 'blank', amount: 0 } }
         end
       end.flatten
-      @game_data.pastures = full_map.sample(SHEEP_INITIAL_QUANTITY * players_number)
+      @game_data.pastures = full_map.sample(SHEEP_INITIAL_QUANTITY * players_number, random: @rng)
     end
 
     def generate_map_by_randomly_place_grid(players_number: 2)
@@ -72,7 +72,7 @@ module Step
       )
 
       while current_coordinates.size < number
-        sample_coordinate = candidate_coordinates.sample
+        sample_coordinate = candidate_coordinates.sample(random: @rng)
         candidate_coordinates.delete(sample_coordinate)
         next if current_coordinates.include?(sample_coordinate)
 

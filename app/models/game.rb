@@ -19,10 +19,10 @@ class Game < ApplicationRecord
       game
     end
 
-    # 玩家順序由 seed 決定；顏色目前是 PLAYER_COLORS.shuffle、不吃 seed，
-    # 所以同一個 seed 兩次開局的顏色會不同（B-3，Phase 7 處理）
+    # 玩家順序與顏色都由 seed 決定：同一個 seed 開兩次，順序和顏色都一樣（B-3）。
+    # 用自己的 Random，不碰全域的亂數狀態
     def build_players(visitors, seed:)
-      colors = PLAYER_COLORS.shuffle
+      colors = PLAYER_COLORS.shuffle(random: Random.new(seed))
       visitors.rotate(seed).each_with_index.map do |player, i|
         {
           id: player.id,

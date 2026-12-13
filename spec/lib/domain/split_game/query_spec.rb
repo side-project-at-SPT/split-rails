@@ -1,9 +1,8 @@
 require 'rails_helper'
 
 RSpec.describe Domain::SplitGame::Query do
-  # 玩家顏色由 Game.build_players 的 `PLAYER_COLORS.shuffle` 決定，而那個 shuffle
-  # 不吃 seed（見 docs/migration-plan.md 的 B-3），所以顏色每次都不一樣。
-  # 測試一律從 game 讀出實際顏色，不硬編碼 'red' / 'blue'。
+  # 玩家顏色由 seed 決定（B-3 修好之後同一個 seed 顏色固定），
+  # 但測試仍從 game 讀出實際顏色，不硬編碼 'red' / 'blue'，改了配色方式也不用跟著改。
   let(:room) { Room.create!(name: SecureRandom.hex) }
   let(:player1) { Visitor.create!(name: "p1-#{SecureRandom.hex(4)}", password: 'password') }
   let(:player2) { Visitor.create!(name: "p2-#{SecureRandom.hex(4)}", password: 'password') }

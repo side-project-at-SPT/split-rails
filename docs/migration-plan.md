@@ -796,7 +796,8 @@ Rails 8 的重大變化與本專案的關係：
 
 - [x] **S-4a** `Room#countdown` 的 `sleep 1`（`room.rb:105`）——2026-12-13 完成：倒數與開局搬到 `GameStartCountdownJob`（Solid Queue），`RoomChannel#ready` 只排 job；順手修掉「倒數被有人加入房間清掉後仍開局」
       - 被 `room_channel#ready` 的 while loop 呼叫，開局倒數 5 秒期間佔住一條 ActionCable 執行緒
-- [ ] **S-4b** AI 遞迴鏈改走 ActiveJob
+- [x] **S-4b** AI 遞迴鏈改走 ActiveJob——2026-12-13 完成：`Move.trigger_next_player` 輪到 AI 時排 `AiMoveJob`，一手一個 job；
+      job 帶排程當下的步數，過時或重複執行就跳過。dev 實測 AI 對 AI 由 job 一路下到 game_over
       - `Play → Move → Split → Move → …` 目前全程同步，跑在 WebSocket handler 內
       - 這是 memo 實驗二（Depth 2/3）的天花板
 - [ ] **B-3 / B-4 可重現的隨機**
@@ -806,6 +807,9 @@ Rails 8 的重大變化與本專案的關係：
       - 另外 `srand` 汙染全域 RNG，多場並行時會互相干擾
       - 修法：改用 `Random.new(seed)` 局部產生器，seed 貫穿 `generate_players` + 地圖生成
       - **這是 memo 實驗三（對同一盤面比較不同策略）的硬前提**
+      - 2026-12-13 S-4b 時發現：**兩人局的先手永遠是 `room.players` 的第一位，不隨 seed 變**。
+        玩家順序依 seed 輪轉、先手 index `(seed×13+17) % 2` 也依 seed 的奇偶變，兩者剛好抵消；
+        建地圖那一步再往後推一位。三人以上才會隨 seed 變。`room.players` 沒指定排序，實際上依 visitor id
 - [ ] **對局結果落盤**
       - 目前 `games` 只有 `is_finished`，沒有勝負 / 佔格數
       - memo 第 4 點「線上學習」需要這個

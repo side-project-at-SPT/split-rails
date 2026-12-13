@@ -18,7 +18,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
     get '查詢房間列表' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       # consumes 'application/json'
       produces 'application/json'
       # parameter name: :user, in: :body, schema: {
@@ -45,7 +45,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
     post '開啟房間' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       consumes 'application/json'
       produces 'application/json'
       # NOTE: body 參數刻意不叫 :room，避免與最上層的 let(:room)（一筆 Room 記錄）撞名。
@@ -75,7 +75,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
     get '查詢房間資料' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
 
@@ -96,7 +96,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
     patch '更新房間資料' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       consumes 'application/json'
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
@@ -142,7 +142,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
     post '關閉房間' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
 
@@ -184,7 +184,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
     get '取得加入房間 token' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
 
@@ -224,7 +224,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
 
     post '新增 AI 玩家' do
       tags 'Rooms'
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
 
@@ -264,7 +264,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
 
     post '(即將棄用)新增 AI 玩家' do
       tags 'Deprecated'
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
 

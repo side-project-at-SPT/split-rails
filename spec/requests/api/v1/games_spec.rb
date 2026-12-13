@@ -23,7 +23,7 @@ RSpec.describe "#{version}/Games", type: :request do
     get '查詢遊戲狀態' do
       tags 'Games'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
       parameter name: :step, in: :query, type: :integer, required: false,

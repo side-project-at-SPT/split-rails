@@ -16,7 +16,7 @@ RSpec.describe "#{version}/Preferences", type: :request do
     patch '更新偏好設定' do
       tags 'Users/Preferences'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       consumes 'application/json'
       produces 'application/json'
       # NOTE: controller 讀的是 params.require(:preference)，但 Rails 的
@@ -54,7 +54,7 @@ RSpec.describe "#{version}/Preferences", type: :request do
     get '查詢偏好設定' do
       tags 'Users/Preferences'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
 
       response 200, 'ok.' do

@@ -63,7 +63,7 @@ RSpec.describe "#{version}/Users", type: :request do
     get '查詢線上使用者' do
       tags 'Users'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
 
       response 200, 'ok.' do
@@ -84,7 +84,7 @@ RSpec.describe "#{version}/Users", type: :request do
     get '查詢個人資料' do
       tags 'Users'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
 
       response 200, 'ok.' do

@@ -14,7 +14,7 @@ RSpec.describe "#{version}/Bots", type: :request do
     get '查詢所有機器人' do
       tags 'Bots'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
 
       response 200, 'ok.' do
@@ -32,7 +32,7 @@ RSpec.describe "#{version}/Bots", type: :request do
     post '註冊機器人' do
       tags 'Bots'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       consumes 'application/json'
       produces 'application/json'
       parameter name: :payload, in: :body, schema: {
@@ -63,7 +63,7 @@ RSpec.describe "#{version}/Bots", type: :request do
     get '查詢機器人' do
       tags 'Bots'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
 
@@ -91,7 +91,7 @@ RSpec.describe "#{version}/Bots", type: :request do
     put '更新機器人(replace)' do
       tags 'Bots'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       consumes 'application/json'
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
@@ -131,7 +131,7 @@ RSpec.describe "#{version}/Bots", type: :request do
     patch '更新機器人(partial)' do
       tags 'Bots'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       consumes 'application/json'
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
@@ -184,7 +184,7 @@ RSpec.describe "#{version}/Bots", type: :request do
     delete '刪除機器人' do
       tags 'Bots'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       parameter name: :id, in: :path, type: :string
 
       response 204, 'ok.' do

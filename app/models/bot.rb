@@ -24,9 +24,9 @@ class Bot < ApplicationRecord
     url = webhook_url if webhook_url.present?
     response = http.get url
     case response
-    in {error: error}
+    in { error: error }
       puts error
-    in {status: 400.., body: body}
+    in { status: 400.., body: body }
       puts body
     else
       response.json

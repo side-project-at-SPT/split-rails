@@ -39,7 +39,7 @@ class Visitor < ApplicationRecord
   def nickname
     return bot&.name || 'none' if role_ai?
 
-    self.preferences&.dig('nickname') || 'none'
+    preferences&.dig('nickname') || 'none'
   end
 
   # delegate 'ready?', to: :visitors_room,  allow_nil: true

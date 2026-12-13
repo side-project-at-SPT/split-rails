@@ -687,7 +687,7 @@ Rails 8 的重大變化與本專案的關係：
 
 ---
 
-## Phase 5b — 拿掉 Redis，全部改用 PostgreSQL
+## Phase 5b — 拿掉 Redis，全部改用 PostgreSQL ✅ **完成**（2026-12-13）
 
 **目標**：部署只剩一個 Rails app＋一個 Postgres，跟 hobby-vm 上其他服務的模式一樣，
 也不用為了 GaaS 的對應資料替 Redis 開 AOF。決策見 D-7。

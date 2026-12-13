@@ -32,8 +32,13 @@
    dc() { docker compose -f docker-compose.dev.yml "$@"; }
    dc run --rm app bundle update rails          # 改 Gemfile.lock（bind mount，會寫回 repo）
    dc run --rm app bin/rails app:update
-   dc run --rm app bundle exec rspec
+   dc run --rm -e RAILS_ENV=test app bundle exec rspec   # 一定要帶 RAILS_ENV=test，見下方說明
    ```
+
+   ⚠️ **跑測試一定要帶 `-e RAILS_ENV=test`**：compose 把 app 的 `RAILS_ENV` 設成 `development`，
+   而 `rails_helper` 是 `ENV['RAILS_ENV'] ||= 'test'`，不帶的話測試會在 **development 資料庫**上跑
+   （2026-12-13 發現；之前記錄的基準線是用哪個環境跑的無法確認）。第一次跑之前先
+   `dc run --rm -e RAILS_ENV=test app bin/rails db:prepare`。
 
    gem 裝在 named volume `bundle`（`/usr/local/bundle`），所以 `bundle install`／`update` 不用重建 image；
    **只有換 Ruby 版本時要清掉這個 volume**（見 Phase 2）。
@@ -80,7 +85,7 @@
 
 ```bash
 docker compose -f docker-compose.dev.yml up                                  # 起服務
-docker compose -f docker-compose.dev.yml run --rm app bundle exec rspec      # 跑測試
+docker compose -f docker-compose.dev.yml run --rm -e RAILS_ENV=test app bundle exec rspec  # 跑測試（一定要帶 RAILS_ENV=test）
 docker compose -f docker-compose.dev.yml exec app bin/rails console          # console
 docker compose -f docker-compose.dev.yml down -v                             # 連資料一起清掉
 ```
@@ -490,23 +495,47 @@ controller 的 `end_game_via_gaas_token`（−36 行），把邏輯搬進
 
 ---
 
-## Phase 2 — Ruby 3.3.4 → 3.4.9
+## Phase 2 — Ruby 3.3.4 → 3.4.9 ✅ **完成**（2026-12-13，分支 `chore/ruby-3.4`）
 
 **先升 Ruby 再升 Rails**：Rails 7.1.5 已支援 Ruby 3.4，可以獨立驗證，把變因分開。
 （3.5.0 目前只有 preview1，不納入。本機的 Ruby 版本無關，一律用 docker。）
 
-- [ ] **2.1** `.ruby-version` → `ruby-3.4.9`
-- [ ] **2.2** `Dockerfile` 與 `Dockerfile.dev` 的 `ARG RUBY_VERSION=3.3.4` → `3.4.9`
+- [x] **2.1** `.ruby-version` → `ruby-3.4.9`
+- [x] **2.2** `Dockerfile` 與 `Dockerfile.dev` 的 `ARG RUBY_VERSION=3.3.4` → `3.4.9`
       - CI 是 `ruby-version: .ruby-version`，不用另外改
-- [ ] **2.3** 重建 image 並清掉舊的 gem volume，再重建 `Gemfile.lock`
+- [x] **2.3** 重建 image 並清掉舊的 gem volume，再重建 `Gemfile.lock`（只有 `RUBY VERSION` 一行變動，沒有 gem 版本變化）
       - ⚠️ named volume `bundle` 會蓋掉 image 裡的 `/usr/local/bundle`，裡面是用 Ruby 3.3 編譯的 gem
         （`pg`、`nio4r` 等 native extension），不清掉的話新 image 會載入舊的 `.so`
       - `docker compose -f docker-compose.dev.yml down` → `docker volume rm split-dev_bundle`
         → `docker compose -f docker-compose.dev.yml build` → `… run --rm app bundle install`
-- [ ] **2.4** 逐項檢查 Ruby 3.4 行為變化
-      - **`Hash#inspect` 格式變了**（`{a: 1}` 取代 `{:a=>1}`）→ 檢查是否有測試在比對 inspect 字串
-      - **frozen string literal**：用 `RUBYOPT=--enable-frozen-string-literal bundle exec rspec` 跑一次，看有沒有原地修改字串字面量的地方
-      - bundled gems 外移（ostruct / csv 等）：**已確認本專案未使用**，無風險
+- [x] **2.4** 逐項檢查 Ruby 3.4 行為變化
+      - **`Hash#inspect` 格式變了**（`{a: 1}` 取代 `{:a=>1}`）→ ✅ 沒有測試在比對 Hash 的 inspect 字串
+      - **frozen string literal**：改用 `RUBYOPT=-W:deprecated` 跑全套（Ruby 3.4 的 chilled string
+        被原地修改時會發出警告，且不會像 `--enable-frozen-string-literal` 那樣連 gem 一起弄壞）
+        → ✅ `app/`、`lib/`、`spec/`、`config/` 沒有任何警告
+      - bundled gems 外移：本專案的程式碼沒用到，但 **jbuilder 2.12.0 用了 `ostruct`**，會出現
+        「Ruby 4.0 起不再是 default gem」的警告。新版 jbuilder 已經不用 `ostruct`，
+        Phase 5.5 全面 `bundle update` 時會一起解決，現在不另外加 `gem "ostruct"`
+
+**實際踩到的**：production `Dockerfile` build 失敗——`Gemfile.lock` 的 `psych 5.1.2` 在 Ruby 3.3.4
+是內建版本不用編譯，3.4.9 內建的比較新，5.1.2 要自己編譯，但 build stage 沒有 `libyaml-dev`
+（`Dockerfile.dev` 有）。補上之後 build 成功，`bin/rails runner` 在 production（eager load）能開機。
+
+**結果**：
+
+| 項目 | Ruby 3.3.4（升級前） | Ruby 3.4.9 |
+|---|---|---|
+| rspec（`RAILS_ENV=test`） | 227 examples, 0 failures, 3 pending | 227 examples, 0 failures, 3 pending |
+| Line coverage | 70.52% | 70.67% |
+| Branch coverage | 58.19% | 54.62% |
+| rubocop | — | 143 files, no offenses |
+| brakeman | — | 1 個警告：Rails 7.1.5.1 已於 2025-10-01 停止支援（EOLRails） |
+
+- Branch coverage 下降不是測試變少：Ruby 3.4 改用 Prism 解析，分支的計算方式不同，
+  分母從 433 變成 465
+- examples 從 Phase 1a 記錄的 230 變成 227：之後的 Phase 1b 刪了壞掉的端點與對應的測試，
+  這次的數字以升級前後同一套指令量測為準
+- ⚠️ **brakeman 的 EOLRails 警告會讓 CI 的 `scan_ruby` 失敗**，跟 Ruby 無關，升到 Rails 7.2（Phase 3）就會消失
 
 ### ~~⚠️ 已知地雷：concurrent-ruby × logger~~ ✅ 不受影響（2026-12-13 確認）
 

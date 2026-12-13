@@ -92,6 +92,52 @@ RSpec.describe RoomChannel, type: :channel do
     end
   end
 
+  # 全員準備後的開局倒數（Phase 5b R-2 換後端前補的特性測試）。
+  # sleep 換成「時間快轉一秒」，倒數不論是靠遞減還是靠時間差算都適用
+  describe '開局倒數' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    let(:events) do
+      broadcasts(RoomChannel.broadcasting_for(room)).map { |m| JSON.parse(m) }
+    end
+
+    before do
+      stub_connection current_user: owner
+      subscribe(room_id: room.id, token:)
+      room.players << guest
+      guest.ready!
+    end
+
+    after { travel_back }
+
+    it '全員準備後每秒廣播剩餘秒數，數完就開局' do
+      allow_any_instance_of(Room).to receive(:sleep) { travel(1.second) }
+
+      expect { perform :ready }.to change { room.games.count }.by(1)
+
+      expect(events.select { |e| e['event'] == 'game_start_in_seconds' }.map { |e| e['seconds'] })
+        .to eq([5, 4, 3, 2, 1])
+      expect(events.last).to include('event' => 'game_started', 'game_id' => room.games.last.id)
+      expect(room.start_in_seconds).to be_zero
+    end
+
+    it '倒數中途有人取消準備，就不開局' do
+      ticks = 0
+      allow_any_instance_of(Room).to receive(:sleep) do
+        travel(1.second)
+        ticks += 1
+        RoomCountdown.new(room.id).interrupt! if ticks == 2
+      end
+
+      expect { perform :ready }.not_to(change { room.games.count })
+
+      expect(events.map { |e| e['event'] }).to include('starting_game_is_cancelled')
+      expect(events.map { |e| e['event'] }).not_to include('game_started')
+      expect(room.start_in_seconds).to be_zero
+      expect(RoomCountdown.new(room.id)).not_to be_interrupted
+    end
+  end
+
   describe '#kick_player（非房主）' do
     it '不能踢人' do
       room.players << owner

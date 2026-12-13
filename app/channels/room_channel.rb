@@ -161,6 +161,9 @@ class RoomChannel < ApplicationCable::Channel
     dispatch_to_lobby('leave_room', room)
   end
 
+  # 倒數被打斷時回傳 true，ready 的倒數迴圈靠它決定要不要中止。
+  # 原本回傳 broadcast_to 的回傳值：Redis adapter 回傳訂閱者數量（剛好是真值），
+  # 換成其他 adapter（測試用的、Solid Cable）就可能是 nil，倒數被取消了還是照樣開局
   def interrupt_start_game
     room = current_user.room
     countdown = room.game_start_countdown
@@ -169,6 +172,7 @@ class RoomChannel < ApplicationCable::Channel
     countdown.cancel!
 
     broadcast_to(room, { event: 'starting_game_is_cancelled' })
+    true
   end
 
   def dispatch_to_lobby(event, room)

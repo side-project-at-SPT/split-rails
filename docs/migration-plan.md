@@ -13,7 +13,7 @@
 | 測試 | 1027 行，5 個檔案是 `pending` 空殼 | 核心引擎有 characterization test |
 | CI lint | `bundle exec rubocop -f github \|\| true` | 移除 `\|\| true` |
 | Web server | Puma | Puma；Falcon 等 Rails 8.2 發布後再評估（D-6） |
-| ActionCable adapter | redis | **postgresql**（LISTEN/NOTIFY，D-7） |
+| ActionCable adapter | redis | **Solid Cable**（存在 Postgres、輪詢，D-7） |
 | Redis | `$redis` 存狀態＋cable pub/sub | **拿掉**（Phase 5b） |
 | 部署 | Zeabur（2026-10-16 已刪除） | hobby-vm 上的 Dokploy：一個 app＋一個 Postgres |
 
@@ -541,7 +541,7 @@ Rails 8 的重大變化與本專案的關係：
 | 變化 | 對本專案的影響 | 建議 |
 |---|---|---|
 | **Propshaft 取代 Sprockets** | 前端是獨立的 Vue app，Rails 這邊幾乎沒有 asset（只有幾個 erb debug 頁） | 順手評估拿掉 `sprockets-rails` / `importmap-rails` / `turbo-rails` / `stimulus-rails` / `tailwindcss-rails` |
-| **Solid Cable 成為 ActionCable 預設** | 本專案用 redis adapter | 升級期間不動；Phase 5b 改用 **postgresql** adapter（D-7），不採用 Solid Cable |
+| **Solid Cable 成為 ActionCable 預設** | 本專案用 redis adapter | 升級期間不動；Phase 5b 改用 **Solid Cable**（D-7） |
 | **Solid Queue 成為 ActiveJob 預設** | 本專案目前完全沒有 job backend | Phase 7 要引入時，Solid Queue 最省事（不用再加 Sidekiq + 另一個 Redis） |
 | **Kamal / Thruster** | 部署在 Dokploy（Zeabur 已於 2026-10-16 刪除） | 不需要 |
 | **Ruby >= 3.2 要求** | Phase 2 已滿足 | — |
@@ -598,11 +598,15 @@ Rails 8 的重大變化與本專案的關係：
       - 「過期」改成寫入時間＋查詢時比對，不靠排程清理
       - 開局倒數改成存 `starts_at` 之後，`Room#countdown` 的 `sleep 1`（S-4a）
         可以改成前端自己倒數、後端只在時間到時檢查一次
-- [ ] **R-3 ActionCable 改用 postgresql adapter**
-      - `config/cable.yml` 的 development／production 改成 `adapter: postgresql`（test 維持 `test`）
-      - **每個 server process 會多佔一條專用連線**做 LISTEN，`database.yml` 的 pool 要算進去
-      - 加一個測試：用 `spec/fixtures/game_transitions.json` 重播，斷言每一則廣播的 JSON
-        都小於 7,000 bytes（NOTIFY 上限 8,000 bytes，留一點空間），見下方實測
+- [ ] **R-3 ActionCable 改用 Solid Cable**
+      - Gemfile 加 `solid_cable`，跑 `bin/rails solid_cable:install`
+      - `config/cable.yml` 的 development／production 改成 `adapter: solid_cable`（test 維持 `test`）
+      - **要不要開獨立的 cable 資料庫**：Rails 8 樣板預設用 `connects_to` 指向另一個 database。
+        部署在 Dokploy 上只有一個 Postgres，建議放在同一個 instance 的另一個 database
+        （或直接用 primary，安裝時確認 Solid Cable 是否支援省略 `connects_to`）
+      - `polling_interval` 先用預設（0.1 秒）；回合制遊戲感覺不出這個延遲，嫌慢再調
+      - `message_retention` 先用預設（1 天），並開 `autotrim`，訊息表不會無限長大
+      - 驗收：本機兩個瀏覽器各開一個玩家下完一局，畫面同步正常
 - [ ] **R-4 清掉 Redis**
       - Gemfile 移除 `redis`；刪 `config/initializers/redis.rb`
       - `docker-compose.dev.yml` 拿掉 redis service 與 `REDIS_URL`
@@ -620,11 +624,9 @@ Rails 8 的重大變化與本專案的關係：
 | 3 | 48 | 約 3.8 KB |
 | 4 | 64 | 約 5.0 KB（全部步驟中最大 5,154 bytes） |
 
-在 8,000 bytes 以內，但只剩約 35% 的空間。fixture 的 nickname 都是 `none`，
-真實名字（Discord 最長 32 字）會再多一點。**之後要是加大地圖、增加人數上限、或在廣播裡加欄位
-（例如 Phase 8 的 `legal_actions`），會先撞到這個上限**——R-3 的測試就是為了在那時候擋下來。
-超過時的退路：廣播只送「有變化的格子」或只送事件通知讓前端 `GET /api/v1/games/:id`，
-或改用 Solid Cable（沒有大小限制）。
+這份量測原本是為了評估 postgresql adapter（NOTIFY 每則上限 8,000 bytes）。
+改用 Solid Cable 後沒有這個限制，但每一步都寫一筆約 5 KB 的訊息進資料表；
+訊息量大到有感時，可以改成廣播只送「有變化的格子」或只送事件通知、讓前端 `GET /api/v1/games/:id`。
 
 ---
 
@@ -766,17 +768,17 @@ Solid Queue（Rails 8 預設，用現有 PostgreSQL，不用加元件）vs Sidek
 Falcon 對本專案的實際好處（開局倒數 `sleep 1`、AI 同步遞迴不再佔住執行緒）
 有一部分會被 Phase 7 的 ActiveJob 化與 R-2 的倒數改寫先解決。
 
-### D-7　ActionCable 的 pub/sub 用什麼？　✅ **已決定：postgresql adapter**（2026-12-13）
+### D-7　ActionCable 的 pub/sub 用什麼？　✅ **已決定：Solid Cable**（2026-12-13）
 
 | 方案 | 原理 | 延遲 | 限制 | |
 |---|---|---|---|---|
 | redis（現狀） | Redis pub/sub | 最低 | 多一個 Redis 要維運 | |
-| **postgresql** | Postgres LISTEN/NOTIFY | 幾乎即時 | **每則訊息 ≤ 8,000 bytes**；每個 process 佔一條專用連線 | ✅ |
-| Solid Cable | 訊息寫進資料表、定時輪詢（[solid_cable](https://github.com/rails/solid_cable)） | 輪詢間隔（約 100ms） | 間隔越短 DB 負擔越大 | 退路 |
+| postgresql | Postgres LISTEN/NOTIFY | 幾乎即時 | **每則訊息 ≤ 8,000 bytes**（實測最大 5,154，只剩約 35% 空間）；每個 process 佔一條專用連線 | 曾選定，後改 |
+| **Solid Cable** | 訊息寫進資料表、定時輪詢（[solid_cable](https://github.com/rails/solid_cable)） | 輪詢間隔（預設 0.1 秒） | 間隔越短 DB 負擔越大 | ✅ |
 | async | 同 process 記憶體 | 即時 | 只能單一 process，官方定位為開發用 | |
 
-選 postgresql 的理由：不用加元件、推送不靠輪詢；實測最大廣播 5,154 bytes 在上限內（見 Phase 5b）。
-大小限制靠 R-3 的測試守住，超過時改用 Solid Cable 或縮小廣播內容。
+選 Solid Cable 的理由：Rails 8 的預設、不用加元件、沒有訊息大小限制；回合制遊戲不在意 0.1 秒的輪詢延遲。
+postgresql adapter 一度選定，但 8,000 bytes 的上限只剩約 35% 空間，之後加大地圖或在廣播裡加欄位就會撞到。
 
 ---
 
@@ -789,7 +791,7 @@ Falcon 對本專案的實際好處（開局倒數 `sleep 1`、AI 同步遞迴不
 | 誤加 `allow_browser` 擋掉 API / WebSocket client | Phase 3 | 不要動 `ApplicationController` |
 | `app:update` 覆蓋手動調整的 config | Phase 3/4/5 | 逐一檢視 diff，不用 `--force` |
 | 一次開啟太多 framework defaults，出錯難定位 | Phase 3/4/5 | `new_framework_defaults_*.rb` 逐項開，每項跑一次測試 |
-| 廣播超過 NOTIFY 的 8,000 bytes 上限 | Phase 5b 之後 | R-3 的大小測試；超過時只送差異、改送事件通知，或改用 Solid Cable |
+| Solid Cable 的輪詢與訊息表造成 DB 負擔 | Phase 5b 之後 | 預設 0.1 秒輪詢＋`autotrim`；有感時再調 `polling_interval` 或縮小廣播內容 |
 | Discord Activity 若改用 Firestore／Supabase，Phase 5b 的 R-3 白做 | Phase 5b | 動手前先確認 Activity 的通訊架構 |
 | rubocop todo 基準凍結後就永遠不修 | Phase 0 | 每個 Phase 順手清掉當階段碰到的檔案 |
 

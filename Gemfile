@@ -24,7 +24,7 @@ gem 'turbo-rails'
 gem 'stimulus-rails'
 
 # Use Tailwind CSS [https://github.com/rails/tailwindcss-rails]
-gem 'tailwindcss-rails'
+gem 'tailwindcss-rails', '~> 2.6' # 2.x：升 4.x 要遷移 Tailwind v4 設定，等 D-3 決定 asset gem 去留
 
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]
 gem 'jbuilder'
@@ -74,7 +74,7 @@ group :development do
   gem 'rubocop', '~> 1.64'
 end
 
-gem 'rspec-rails', '~> 6.1'
+gem 'rspec-rails', '~> 8.0'
 
 group :test do
   # 測試覆蓋率。SimpleCov 必須在任何應用程式碼被載入之前啟動，
@@ -87,6 +87,6 @@ gem 'rswag', '~> 2.13'
 gem 'jwt', '~> 2.8'
 
 # Use Rack::Attack to throttle and block abusive requests [https://github.com/rack/rack-attack]
-gem 'rack-attack', '~> 6.7.0'
+gem 'rack-attack', '~> 6.8'
 
 gem 'httpx', '~> 1.4'

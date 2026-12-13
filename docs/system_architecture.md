@@ -6,15 +6,13 @@ This diagram illustrates the overall system architecture of the Split game appli
 graph TD
     Client[Client Browser/App]
     Rails[Rails Server]
-    Redis[Redis]
     DB[PostgreSQL Database]
     ActionCable[Action Cable]
 
     Client <--> Rails
     Client <--> ActionCable
     Rails <--> DB
-    Rails <--> Redis
-    ActionCable <--> Redis
+    ActionCable <--> DB
 
     subgraph "Channels"
         LobbyChannel[Lobby Channel]
@@ -55,8 +53,7 @@ graph TD
 ### Server Layer
 
 - **Rails Server**: The main application server running Ruby on Rails
-- **Action Cable**: Rails' WebSocket framework for real-time features
-- **Redis**: Used for caching, Action Cable pub/sub, and storing ephemeral data like room status
+- **Action Cable**: Rails' WebSocket framework for real-time features. Pub/sub uses Solid Cable (messages in the `solid_cable_messages` table, polled every 0.1s); no Redis since 2026-12 (migration-plan Phase 5b)
 - **PostgreSQL Database**: The primary data store for the application
 
 ### Application Components

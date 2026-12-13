@@ -715,7 +715,7 @@ Rails 8 的重大變化與本專案的關係：
       - 每種用途包成一個物件（例如 `RoomCountdown`、`PlayerPresence`、`GaasSession`），
         key 字串只出現在一個地方（B-7 多打一個 `@` 就是 key 散落各處造成的）
       - 這一步只換寫法、後端仍是 Redis，現有測試＋characterization test 必須全綠
-- [ ] **R-2 換掉封裝物件的後端**：照上表逐一搬到 Postgres，每種用途一個 commit
+- [x] **R-2 換掉封裝物件的後端**：照上表逐一搬到 Postgres，每種用途一個 commit
       - 2026-12-13 進度：GaaS 以外都搬完——開局倒數（`rooms.game_starts_at`／`game_start_interrupted`）、
         玩家連線狀態（`player_presences`）、大廳線上名單（`lobby_presences`）、地圖策略旗標（環境變數 `MAP_GENERATE_STRATEGY`）
       - **GaaS 先不處理**（使用者 2026-12-13 決定）：`GaasSession` 留在 Redis，所以 R-4 要等 GaaS 有結論才能做完
@@ -735,7 +735,7 @@ Rails 8 的重大變化與本專案的關係：
       - `polling_interval` 先用預設（0.1 秒）；回合制遊戲感覺不出這個延遲，嫌慢再調
       - `message_retention` 先用預設（1 天），並開 `autotrim`，訊息表不會無限長大
       - 驗收：docker compose 起服務，兩個瀏覽器各開一個玩家下完一局，畫面同步正常
-- [ ] **R-4 清掉 Redis**——**等 GaaS 的結論**：`GaasSession` 還在 Redis（使用者 2026-12-13 決定 GaaS 先不處理）
+- [x] **R-4 清掉 Redis**——2026-12-13 完成。GaaS 已下線（`api.gaas.waterballsa.tw` NXDOMAIN、Auth0 tenant 403），整合一併移除後 Redis 沒有任何用途：移除 `redis` gem、initializer、`KeyValueStore`、compose 與 CI 的 redis 服務；dev 與 production image 都在沒有 Redis 的環境驗證過
       - Gemfile 移除 `redis`；刪 `config/initializers/redis.rb`
       - `docker-compose.dev.yml` 拿掉 redis service 與 `REDIS_URL`
       - `.rubocop_todo.yml` 裡 `Style/GlobalVars` 的 29 項跟著消失

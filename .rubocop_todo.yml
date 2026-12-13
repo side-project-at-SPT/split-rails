@@ -110,12 +110,6 @@ Style/GlobalStdStream:
   Exclude:
     - 'config/environments/production.rb'
 
-# Offense count: 29
-# Configuration parameters: AllowedVariables.
-Style/GlobalVars:
-  Exclude:
-    - 'config/initializers/redis.rb'
-
 # Offense count: 2
 Style/MultilineBlockChain:
   Exclude:

@@ -6,8 +6,8 @@
 
 | 項目 | 現值 | 目標 |
 |---|---|---|
-| Ruby | 3.3.4 | 3.4.9 |
-| Rails | 7.1.5.1 | 8.1.3.1 |
+| Ruby | ~~3.3.4~~ **3.4.9**（2026-12-13） | 3.4.9 |
+| Rails | ~~7.1.5.1~~ **8.1.4.1**（2026-12-13） | 8.1.x |
 | Bundler | 2.5.11 | 隨 Ruby 升級 |
 | branch | `feature/issue-17`（領先 main 3 個 WIP commit，未 merge） | merge 回 main |
 | 測試 | 1027 行，5 個檔案是 `pending` 空殼 | 核心引擎有 characterization test |
@@ -556,13 +556,74 @@ uninitialized constant ActiveSupport::LoggerThreadSafeLevel::Logger
 
 ---
 
-## Phase 3 — Rails 7.1.5.1 → 7.2.3.2
+## Phase 3–5 的做法與結果 ✅ **完成**（2026-12-13，分支 `chore/rails-8`）
 
-- [ ] **3.1** Gemfile → `gem 'rails', '~> 7.2.3'`，`bundle update rails`
-- [ ] **3.2** `bin/rails app:update`，**逐一檢視 diff，不要全盤接受**
-      - 這個專案的 `config/` 有不少手動調整（`time_zone`、`autoload_lib`、Rack::Attack middleware）
-- [ ] **3.3** 保持 `config.load_defaults 7.1` 不動，改用 `config/initializers/new_framework_defaults_7_2.rb` **逐項開啟**，每開一項跑一次測試
-- [ ] **3.4** 全部開完且測試綠之後，`load_defaults` 提到 `7.2`，刪掉 `new_framework_defaults_7_2.rb`
+三個版本都照同一套流程，每一步一個 commit：
+
+1. Gemfile 改版號 → `bundle update rails` → **先跑一次測試**再動設定
+2. `bin/rails app:update --force` 讓它全部覆寫，再用 `git diff` **逐檔檢查**：
+   引號風格與被蓋掉的手動設定一律還原，只挑真正有用的新設定手動加回去
+3. `new_framework_defaults_X_Y.rb` **一次打開一項、各跑一次全套測試**
+4. 全綠之後 `load_defaults` 提到新版本、刪掉該檔，再跑 rspec＋rubocop
+
+**每次 `app:update` 都會蓋掉、必須還原的手動設定**（Phase 6 之後若再升級，照這張表檢查）：
+
+| 檔案 | 手動設定 |
+|---|---|
+| `config/application.rb` | `time_zone = 'Taipei'`、`config.middleware.use Rack::Attack` |
+| `config/environments/development.rb` | `RAILS_DEV_CACHE` 分支、`action_cable.allowed_request_origins` |
+| `config/environments/production.rb` | `action_cable.allowed_request_origins`、logger 寫法 |
+| `config/environments/test.rb` | `public_file_server.enabled` |
+| `config/initializers/cors.rb` | `/api/*` 的 CORS（會被整段換成註解） |
+| `config/puma.rb` | production 依實體核心數開 workers、development 的 `worker_timeout` |
+| `bin/dev` | foreman＋`Procfile.dev`（會被換成單純的 `rails server`） |
+
+**每次都會多出來、要刪掉的檔案**：Active Storage 的三個 migration（專案沒用 Active Storage，
+`active_storage/engine` 只是有 require）、`public/406-unsupported-browser.html`（只給 `allow_browser` 用）、
+`public/icon.png`／`icon.svg`；8.1 另外會產生 `bin/ci`＋`config/ci.rb`（已有 GitHub Actions，不用）。
+
+**採用的新設定**：
+
+| 版本 | 設定 |
+|---|---|
+| 7.2 | `filter_parameters` 加 `email`；production `active_record.attributes_for_inspect = [:id]`；`bin/brakeman`、`bin/rubocop` binstub |
+| 8.0 | production `silence_healthcheck_path = '/up'`；`public/` 的 400／404／422／500 錯誤頁換成新樣板（原本就是預設頁） |
+| 8.1 | `bin/rubocop` 與錯誤頁的新樣板 |
+
+**刻意不採用**：`assume_ssl`（升級不改變部署行為；Dokploy 前面的 Traefik 會傳 `X-Forwarded-Proto`，
+現有的 `force_ssl` 就夠）、development 的 `query_log_tags_enabled`、`annotate_rendered_view_with_filenames`、
+`verbose_redirect_logs`、mailer 的 `default_url_options`（沒有寄信）。
+
+**逐項開啟的新預設值**（每一項都是 `227 examples, 0 failures`）：
+
+| 版本 | 項目 |
+|---|---|
+| 7.2 | `enqueue_after_transaction_commit`、`web_image_content_types`、`validate_migration_timestamps`、`postgresql_adapter_decode_dates`、`yjit` |
+| 8.0 | `to_time_preserves_timezone = :zone`（`to_time` 的 deprecation 隨之消失）、`strict_freshness`、`Regexp.timeout = 1` |
+| 8.1 | `escape_json_responses = false`、`escape_js_separators_in_json = false`、`raise_on_missing_required_finder_order_columns`、`action_on_path_relative_redirect = :raise`、`render_tracker = :ruby`、`remove_hidden_field_autocomplete` |
+
+**最終驗收**：
+
+| 項目 | 結果 |
+|---|---|
+| rspec（`RAILS_ENV=test`） | 227 examples, 0 failures, 3 pending；deprecation 0 |
+| rubocop 1.93 | 143 files, no offenses |
+| brakeman | 0 warnings（EOLRails 警告消失，CI 的 `scan_ruby` 會轉綠） |
+| production `Dockerfile` | build 成功；接上 Postgres＋Redis 後 `/up` 200、API 未帶 JWT 回 401 |
+| 開發環境 | `docker compose up` 後 `/up` 200 |
+| CI | 尚未在 GitHub 上跑過 |
+| 一場完整對局 | **還沒做**：需要搭配前端；`spec/requests/ai_game_spec.rb` 的「真人＋AI」完整對局測試是綠的 |
+
+> ⚠️ **部署前要設 `WEB_CONCURRENCY`**：`config/puma.rb` 在 production 依「實體核心數」開 workers，
+> 在 8 核的開發機上會開 8 個。hobby-vm 是 e2-standard-2，而且 Dokploy 上的記憶體上限通常是 256–384Mi，
+> 建議明確設 `WEB_CONCURRENCY=1`（YJIT 在 `load_defaults 7.2` 起預設開啟，也會多吃一點記憶體）。
+
+### Phase 3 — Rails 7.1.5.1 → 7.2.4 ✅
+
+- [x] **3.1** Gemfile → `gem 'rails', '~> 7.2.4'`，`bundle update rails`
+- [x] **3.2** `bin/rails app:update`，**逐一檢視 diff，不要全盤接受**
+- [x] **3.3** `new_framework_defaults_7_2.rb` **逐項開啟**，每開一項跑一次測試
+- [x] **3.4** `load_defaults` 提到 `7.2`，刪掉 `new_framework_defaults_7_2.rb`
 
 ### ⚠️ 地雷：`allow_browser`
 
@@ -577,7 +638,7 @@ allow_browser versions: :modern
 
 ---
 
-## Phase 4 — Rails 7.2 → 8.0.5.1
+### Phase 4 — Rails 7.2 → 8.0.5.2 ✅
 
 節奏同 Phase 3（`app:update` → `new_framework_defaults_8_0.rb` 逐項開 → 提升 `load_defaults`）。
 
@@ -591,24 +652,32 @@ Rails 8 的重大變化與本專案的關係：
 | **Kamal / Thruster** | 部署在 Dokploy（Zeabur 已於 2026-10-16 刪除） | 不需要 |
 | **Ruby >= 3.2 要求** | Phase 2 已滿足 | — |
 
-- [ ] **4.1** `bundle update rails` → 8.0.5
-- [ ] **4.2** `bin/rails app:update`，檢視 diff
-- [ ] **4.3** `new_framework_defaults_8_0.rb` 逐項開
-- [ ] **4.4** 決定 Sprockets 去留（見文末決策點）
-- [ ] **4.5** `load_defaults 8.0`
+- [x] **4.1** `bundle update rails` → 8.0.5.2
+- [x] **4.2** `bin/rails app:update`，檢視 diff
+- [x] **4.3** `new_framework_defaults_8_0.rb` 逐項開
+- [ ] **4.4** 決定 Sprockets 去留（D-3）——**未決定，延後**。升級本身不需要它；
+      tailwindcss-rails 因此暫時鎖在 2.x（見 5.5）
+- [x] **4.5** `load_defaults 8.0`
 
 ---
 
-## Phase 5 — Rails 8.0 → 8.1.3.1
+### Phase 5 — Rails 8.0 → 8.1.4.1 ✅
 
-- [ ] **5.1** `bundle update rails` → 8.1.3
-- [ ] **5.2** `bin/rails app:update`
-- [ ] **5.3** `new_framework_defaults_8_1.rb` 逐項開
-- [ ] **5.4** `load_defaults 8.1`
-- [ ] **5.5** 全面 `bundle update`，把其他 gem 也帶到最新
-      （`rspec-rails` 8.0.4 / `rswag` 2.17.0 / `rack-attack` 6.8.0 都已支援 Rails 8）
+- [x] **5.1** `bundle update rails` → 8.1.4.1（Rails 8.2 尚未發布）
+- [x] **5.2** `bin/rails app:update`
+- [x] **5.3** `new_framework_defaults_8_1.rb` 逐項開
+- [x] **5.4** `load_defaults 8.1`；`db/schema.rb` 由 8.1 重新產生（`Schema[8.1]`、`pg_catalog.plpgsql`）
+- [x] **5.5** 全面 `bundle update`
+      - Gemfile 放寬：`rspec-rails` `~> 6.1` → `~> 8.0`（→ 8.1.0）、`rack-attack` `~> 6.7.0` → `~> 6.8`
+      - 大版本跳動：puma 6 → 8.2、redis 5 → 6.1、rubocop 1.64 → 1.93、rspec-rails 6 → 8
+      - **`tailwindcss-rails` 鎖在 `~> 2.6`**：4.x 對應 Tailwind v4，設定檔位置與格式都改了，
+        production 的 `assets:precompile` 很可能會壞；Rails 這邊只有幾個 erb 除錯頁在用，留給 D-3
+      - `jwt` 維持 2.x：3.x 有破壞性變更，不在升級範圍內
+      - rubocop 1.93 讓既有 cop 變嚴，多出 27 個違規，全部 `rubocop -a`（安全修正）。
+        `Domain::Common#all_neighbors_capture?` 自動修正後反而更難讀，手動改成等價的 `find`／`filter_map`
+      - `ostruct` 警告：jbuilder 升到 2.15 後消失；**rswag-ui 2.17（最新版）仍會觸發**，Ruby 4.0 之前要追
 
-**驗收**：docker 裡 `rspec` 綠 + CI 綠 + production `Dockerfile` build 成功 + 一場完整對局。
+**驗收**：見上方「最終驗收」表——CI 與一場搭配前端的完整對局還沒做。
 
 ---
 
@@ -832,7 +901,8 @@ postgresql adapter 一度選定，但 8,000 bytes 的上限只剩約 35% 空間�
 | 風險 | 階段 | 緩解 |
 |---|---|---|
 | 核心引擎無測試，重構後行為悄悄改變 | 全程 | Phase 0.5 的 characterization test 是唯一保險 |
-| `concurrent-ruby` 1.3.5 導致 Rails 7.1 boot 失敗 | Phase 2 | Gemfile 加 `gem "logger"` |
+| ~~`concurrent-ruby` 1.3.5 導致 Rails 7.1 boot 失敗~~ | Phase 2 | 不受影響（activesupport 7.1.5.1 已修） |
+| production 的 Puma 依核心數開太多 worker，超出 Dokploy 記憶體上限 | 部署 | 設 `WEB_CONCURRENCY=1` |
 | 誤加 `allow_browser` 擋掉 API / WebSocket client | Phase 3 | 不要動 `ApplicationController` |
 | `app:update` 覆蓋手動調整的 config | Phase 3/4/5 | 逐一檢視 diff，不用 `--force` |
 | 一次開啟太多 framework defaults，出錯難定位 | Phase 3/4/5 | `new_framework_defaults_*.rb` 逐項開，每項跑一次測試 |

@@ -25,37 +25,12 @@ Rails.application.routes.draw do
           post 'ai_players', to: 'rooms#bots'
         end
       end
-      resources :games, only: %i[show destroy create] do
-        member do
-          post 'init-map-automatically', to: 'games#init_map_automatically'
-          post 'reset-game', to: 'games#reset_game'
-
-          post 'place-stack-automatically', to: 'games#random_place_stack'
-          post 'place-stack', to: 'games#place_stack'
-
-          post 'split-stack-automatically', to: 'games#random_split_stack'
-          post 'split-stack', to: 'games#split_stack'
-        end
-      end
+      # 對局的操作只走 WebSocket（GameChannel）；HTTP 只留查詢、GaaS 開局與結束（D-2）
+      resources :games, only: %i[show destroy create]
       resources :bots, only: %i[create index update destroy show]
     end
   end
 
-  resources :games
-  resources :rooms do
-    member do
-      put :join
-      delete :leave
-      post :play
-    end
-  end
-  get 'home/index'
-  resources :visitors
-  get '/login', to: 'sessions#new', as: 'new_user_session'
-  post '/login', to: 'sessions#create', as: 'user_session'
-  delete '/logout', to: 'sessions#destroy', as: 'destroy_user_session'
-
-  root 'home#index'
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get 'up' => 'rails/health#show', as: :rails_health_check

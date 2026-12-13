@@ -661,8 +661,7 @@ Rails 8 的重大變化與本專案的關係：
 - [x] **4.1** `bundle update rails` → 8.0.5.2
 - [x] **4.2** `bin/rails app:update`，檢視 diff
 - [x] **4.3** `new_framework_defaults_8_0.rb` 逐項開
-- [ ] **4.4** 決定 Sprockets 去留（D-3）——**未決定，延後**。升級本身不需要它；
-      tailwindcss-rails 因此暫時鎖在 2.x（見 5.5）
+- [x] **4.4** 決定 Sprockets 去留（D-3）——2026-12-13 決定拿掉，連同其他 asset gem 一起移除（見 D-3）
 - [x] **4.5** `load_defaults 8.0`
 
 ---
@@ -678,6 +677,7 @@ Rails 8 的重大變化與本專案的關係：
       - 大版本跳動：puma 6 → 8.2、redis 5 → 6.1、rubocop 1.64 → 1.93、rspec-rails 6 → 8
       - **`tailwindcss-rails` 鎖在 `~> 2.6`**：4.x 對應 Tailwind v4，設定檔位置與格式都改了，
         production 的 `assets:precompile` 很可能會壞；Rails 這邊只有幾個 erb 除錯頁在用，留給 D-3
+        （2026-12-13 已隨 D-3 移除，不再需要升級）
       - `jwt` 維持 2.x：3.x 有破壞性變更，不在升級範圍內
       - rubocop 1.93 讓既有 cop 變嚴，多出 27 個違規，全部 `rubocop -a`（安全修正）。
         `Domain::Common#all_neighbors_capture?` 自動修正後反而更難讀，手動改成等價的 `find`／`filter_map`
@@ -754,27 +754,27 @@ Rails 8 的重大變化與本專案的關係：
 
 升級完成後再做，避免在舊版 Rails 上重構完又改一次。
 
-- [ ] **S-1 抽出 `is_blocked` 重算**（最優先）
+- [x] **S-1 抽出 `is_blocked` 重算**（最優先）——2026-12-13 完成：`Domain::Common.recalculate_blocked!`，鄰居座標收成 `NEIGHBOR_OFFSETS`
       - `step/play.rb:64-82` 和 `step/split.rb:118-136` 是**逐字相同**的一段
       - 程式碼裡自己標了 `# FIXME: duplicated code, should be extracted to a method`
       - 抽成 `Domain::Common.recalculate_blocked!(around:, pastures:)`，成為唯一來源
       - 理由：之後 jev 服務的 Python 模擬器還要再寫第三份，來源必須先收斂成一份
-- [ ] **S-2 驗證邏輯收斂**
+- [x] **S-2 驗證邏輯收斂**——2026-12-13 完成；順手修掉 `random_split_stack` 沒有可分割的堆時 `NoMethodError`
       - `Game#split_stack` 和 `Step::Split#split_stack` 各做一次顏色歸屬 / blocked / amount > 1 檢查
       - 收斂到 `Step::Split` 一處，`Game#split_stack` 變薄
-- [ ] **S-5 事件 dispatch 收斂**
+- [x] **S-5 事件 dispatch 收斂**——2026-12-13 完成：`Domain::SplitGame::Turn.after_place`／`after_split`
       - `GameStackPlacedEvent` + `GameTurnStartedEvent` 在 `games_controller`、`game_channel`、`command/play.rb` 各寫一次
       - 任何一處漏掉，前端就收不到更新 → 收進 Step 層或 command 層
-- [ ] **S-3 `Room` → `Game` 職責搬移**
+- [x] **S-3 `Room` → `Game` 職責搬移**——2026-12-13 完成：`Game.start!`、`Game.build_players`；`Room#start_new_game` 留一行委派
       - `generate_players` / `start_new_game` 上面都掛著 `# TODO: move to Game model`
 - [x] ~~**S-6 封裝 `$redis`**~~ → 移到 Phase 5b 的 R-1
       - 房間倒數、GaaS token、大廳線上名單、地圖策略旗標全靠全域變數，key 字串散落各處
       - （B-7 那個多打的 `@` 就是這樣來的）
-- [ ] **S-7 決定入口架構**
+- [x] **S-7 決定入口架構**——2026-12-13 依 D-2 完成：對局操作只走 WebSocket，6 個 HTTP 操作端點與 Rails 的 HTML 除錯介面一起移除
       - 同一操作有 HTTP（`games_controller#place_stack`）和 WebSocket（`game_channel#place_stack`）兩條路
       - 行為還不一致：channel 版會 `reload` 且驗 current_player，controller 版不驗
       - 前端實際只用 WebSocket
-- [ ] **B-6 實作移動合法性驗證**
+- [x] **B-6 實作移動合法性驗證**——2026-12-13 完成：分割終點必須是直線滑到底的那一格，規則與 `ShowAvailableSplitAction` 共用 `Domain::Common.slide_destinations`；`valid_position?`（零呼叫者）刪除
       - `step/split.rb:158` `continuous_path?` 直接 `return true`（第 82 行還留著 TODO）
       - `game.rb:42` `valid_position?` 直接 `return true`
       - 目前沒出事是因為只有內部正確的 `ShowAvailableSplitAction` 在餵座標
@@ -858,9 +858,17 @@ Rails 8 的重大變化與本專案的關係：
 
 前端只用 WebSocket。`games_controller` 的 `place_stack` / `split_stack` 是重複實作且驗證較弱。
 
+**已決定（2026-12-13）：不留。** 6 個 HTTP 操作端點全刪；唯一在用 `*-automatically` 的 Rails HTML 除錯介面也一起刪，之後有需要再重新設計。
+HTTP 只剩 `POST /games`（GaaS）、`GET`、`DELETE`。拿掉 HTML 登入後，API 與 ActionCable 的 `_split_session` cookie 分支也移除，只認 JWT。
+
 ### D-3　Sprockets 要不要拿掉？（影響 Phase 4）
 
-前端是獨立 Vue app，Rails 這邊只有幾個 erb debug 頁。拿掉 `sprockets-rails` + `importmap-rails` + `turbo-rails` + `stimulus-rails` + `tailwindcss-rails` 可以大幅簡化 Dockerfile（省掉 `assets:precompile`）。
+前端是獨立 Vue app，Rails 這邊只有幾個 erb debug 頁（2026-12-13 已隨 D-2 刪除，現在只剩 layout 與 importmap 的空殼）。拿掉 `sprockets-rails` + `importmap-rails` + `turbo-rails` + `stimulus-rails` + `tailwindcss-rails` 可以大幅簡化 Dockerfile（省掉 `assets:precompile`）。
+
+**已決定（2026-12-13）：拿掉，不換成 Propshaft。** 5 個 gem 全部移除，`jbuilder` 留著（API 的 JSON 由它產生）。
+同時刪掉 `app/assets`、`app/javascript`、`vendor/javascript`、`config/importmap.rb`、`config/initializers/assets.rb`、
+`config/tailwind.config.js`、application layout、`Procfile.dev`、`bin/importmap`；Dockerfile 不再跑 `assets:precompile`；
+`bin/dev` 改成直接 `rails server`。Swagger UI（`/api-docs`）由 rswag-ui 自己提供靜態檔，不受影響。
 
 ### D-4　ActiveJob backend 選哪個？（影響 Phase 7）
 

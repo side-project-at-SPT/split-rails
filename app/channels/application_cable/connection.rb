@@ -3,12 +3,8 @@ module ApplicationCable
     identified_by :current_user
 
     def connect
-      if (user_id = cookies.encrypted['_split_session']&.dig('user_id'))
-        self.current_user = Visitor.find_by(id: user_id)
-      else
-        self.current_user = find_verified_user
-        logger.add_tags "#{current_user.id}, #{current_user.nickname}"
-      end
+      self.current_user = find_verified_user
+      logger.add_tags "#{current_user.id}, #{current_user.nickname}"
     end
 
     def disconnect

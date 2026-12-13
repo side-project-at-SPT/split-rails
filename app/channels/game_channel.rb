@@ -49,11 +49,7 @@ class GameChannel < ApplicationCable::Channel
       return
     end
 
-    Domain::GameStackPlacedEvent.new(game_id: @game.id).dispatch
-    Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
-
-    # trigger the next player's turn
-    Domain::SplitGame::Command::Move.trigger_next_player(game: @game)
+    Domain::SplitGame::Turn.after_place(game: @game)
   end
 
   def split_stack(data)
@@ -89,17 +85,7 @@ class GameChannel < ApplicationCable::Channel
       return
     end
 
-    Domain::GameStackSplittedEvent.new(game_id: @game.id).dispatch
-
-    if @game.game_phase == 'game_over'
-      @game.close
-      Domain::GameEndEvent.new(game_id: @game.id).dispatch
-    else
-      Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
-
-      # trigger the next player's turn
-      Domain::SplitGame::Command::Move.trigger_next_player(game: @game)
-    end
+    Domain::SplitGame::Turn.after_split(game: @game)
   end
 
   private

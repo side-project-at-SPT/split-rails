@@ -51,11 +51,7 @@ module Domain
             return
           end
 
-          Domain::GameStackPlacedEvent.new(game_id: @game.id).dispatch
-          Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
-
-          # trigger the next player to play
-          Domain::SplitGame::Command::Move.trigger_next_player(game: @game)
+          Domain::SplitGame::Turn.after_place(game: @game)
         end
       end
     end

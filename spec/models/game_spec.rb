@@ -23,6 +23,35 @@ RSpec.describe Game, type: :model do
     game
   end
 
+  describe '.start!' do
+    let(:room) { Room.create!(name: "spec-#{SecureRandom.hex(4)}") }
+    let(:visitors) do
+      Array.new(3) { |i| Visitor.create!(name: "p#{i}-#{SecureRandom.hex(4)}", password: 'password') }
+    end
+
+    before { room.players << visitors }
+
+    # 第一位玩家不直接等於 (seed * 13 + 17) % 人數：地圖初始化那一步存下的 game_phase 是
+    # place_stack，BaseStep#exec 會再往後推一位。這是既有行為，這裡不鎖定確切的值
+    it '玩家順序依 seed 輪轉、顏色各不相同，並產生地圖' do
+      game = described_class.start!(room:, seed: 1)
+
+      expect(game.players.map { |p| p['id'] }).to eq(room.players.to_a.rotate(1).map(&:id))
+      expect(game.players.map { |p| p['color'] }.uniq.size).to eq(3)
+      expect(game.current_player_index).to be_between(0, 2)
+      expect(game.room).to eq(room)
+      expect(game.pastures).not_to be_empty
+    end
+
+    it 'Room#start_new_game 沒給 seed 時用房間的建立時間' do
+      allow(described_class).to receive(:start!).and_call_original
+
+      room.start_new_game
+
+      expect(described_class).to have_received(:start!).with(room:, seed: room.created_at.to_i)
+    end
+  end
+
   describe '#split_stack' do
     let(:game) { create_game(players_number: 2).last }
     let(:my_color) { game.current_player['color'] }
@@ -44,7 +73,7 @@ RSpec.describe Game, type: :model do
 
       result = game.split_stack(origin_x: 99, origin_y: 99, target_x: 2, target_y: 0, target_amount: 1)
 
-      expect(result.errors.full_messages).to include('The pasture is not found')
+      expect(result.errors.full_messages).to include('The original pasture is not found')
     end
 
     it '原地不是自己的堆時回傳錯誤' do
@@ -56,6 +85,32 @@ RSpec.describe Game, type: :model do
       expect(result.errors.full_messages).to include('You can only split your own stack')
     end
 
+    describe '移動合法性（B-6）' do
+      # 一條直線 (0,0)～(3,0)，外加一格不在同一直線上的 (2,1)
+      let(:cells) { [[0, 0], [1, 0], [2, 0], [3, 0], [2, 1]] }
+      let(:path_error) { 'The path between the original grid and the destination grid should be continuous' }
+
+      before { lay_out(game, cells, { [0, 0] => [my_color, 4] }) }
+
+      it '直線滑到底的那一格可以' do
+        result = game.split_stack(origin_x: 0, origin_y: 0, target_x: 3, target_y: 0, target_amount: 1)
+
+        expect(result.errors).to be_empty
+      end
+
+      it '停在半路不行（後面還有空地）' do
+        result = game.split_stack(origin_x: 0, origin_y: 0, target_x: 1, target_y: 0, target_amount: 1)
+
+        expect(result.errors.full_messages).to include(path_error)
+      end
+
+      it '跳到不在直線上的空地不行' do
+        result = game.split_stack(origin_x: 0, origin_y: 0, target_x: 2, target_y: 1, target_amount: 1)
+
+        expect(result.errors.full_messages).to include(path_error)
+      end
+    end
+
     it '原地只剩一隻時回傳錯誤' do
       lay_out(game, cells, { [0, 0] => [my_color, 1] })
 
@@ -63,6 +118,21 @@ RSpec.describe Game, type: :model do
 
       expect(result.errors.full_messages)
         .to include('You can only split a stack with more than 1 sheep')
+    end
+  end
+
+  describe '#random_split_stack' do
+    let(:game) { create_game(players_number: 2).last }
+    let(:cells) { [[0, 0], [1, 0], [2, 0]] }
+
+    # 重構前：沒有可分割的堆時把 nil 傳給 Step::Split，一讀 original_grid['x'] 就 NoMethodError
+    it '沒有可分割的堆時回傳錯誤，而不是拋例外' do
+      lay_out(game, cells, { [0, 0] => [game.current_player['color'], 1] })
+
+      result = nil
+      expect { result = game.random_split_stack }.not_to raise_error
+
+      expect(result.errors.full_messages).to include('The original pasture is not found')
     end
   end
 end

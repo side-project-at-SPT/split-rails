@@ -73,16 +73,6 @@ class Domain::SplitGame::Command::Split
       return
     end
 
-    Domain::GameStackSplittedEvent.new(game_id: @game.id).dispatch
-
-    if @game.reload.game_phase == 'game_over'
-      @game.close
-      Domain::GameEndEvent.new(game_id: @game.id).dispatch
-    else
-      Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
-
-      # trigger the next player to play
-      Domain::SplitGame::Command::Move.trigger_next_player(game: @game)
-    end
+    Domain::SplitGame::Turn.after_split(game: @game)
   end
 end

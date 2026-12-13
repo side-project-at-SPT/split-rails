@@ -9,7 +9,6 @@
 # Offense count: 5
 Lint/ShadowingOuterLocalVariable:
   Exclude:
-    - 'app/lib/domain/split_game/command/play.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
 
 # Offense count: 38
@@ -23,9 +22,7 @@ Metrics/AbcSize:
     - 'app/controllers/api/v1/preferences_controller.rb'
     - 'app/controllers/api/v1/rooms_controller.rb'
     - 'app/controllers/api/v1/users_controller.rb'
-    - 'app/controllers/sessions_controller.rb'
     - 'app/lib/api/json_web_token.rb'
-    - 'app/lib/domain/common.rb'
     - 'app/lib/domain/split_game/command/close.rb'
     - 'app/lib/domain/split_game/command/play.rb'
     - 'app/lib/domain/split_game/command/split.rb'
@@ -58,7 +55,6 @@ Metrics/BlockNesting:
 Metrics/ClassLength:
   Exclude:
     - 'app/channels/room_channel.rb'
-    - 'app/controllers/api/v1/games_controller.rb'
     - 'app/models/game.rb'
     - 'app/models/step/split.rb'
 
@@ -67,7 +63,6 @@ Metrics/ClassLength:
 Metrics/CyclomaticComplexity:
   Exclude:
     - 'app/channels/room_channel.rb'
-    - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
     - 'app/models/game.rb'
     - 'app/models/step/base_step.rb'
@@ -83,21 +78,16 @@ Metrics/MethodLength:
     - 'app/controllers/api/v1/rooms_controller.rb'
     - 'app/controllers/api/v1/users_controller.rb'
     - 'app/lib/api/json_web_token.rb'
-    - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
-    - 'app/models/game.rb'
     - 'app/models/step/base_step.rb'
     - 'app/models/step/play.rb'
-    - 'app/models/step/split.rb'
 
 # Offense count: 7
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
     - 'app/channels/room_channel.rb'
-    - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
-    - 'app/models/game.rb'
     - 'app/models/step/base_step.rb'
     - 'app/models/step/play.rb'
     - 'app/models/step/split.rb'
@@ -118,7 +108,6 @@ Style/ClassAndModuleChildren:
     - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
     - 'app/lib/domain/split_room/command/add_ai.rb'
-    - 'app/lib/domain/split_room/command/kick_player.rb'
     - 'config/initializers/rack_attack.rb'
 
 # Offense count: 1
@@ -144,7 +133,6 @@ Style/GlobalVars:
 # Offense count: 2
 Style/MultilineBlockChain:
   Exclude:
-    - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
 
 # Offense count: 1
@@ -184,4 +172,3 @@ Layout/LineLength:
     - 'app/channels/room_channel.rb'
     - 'app/controllers/api/v1/preferences_controller.rb'
     - 'app/controllers/api/v1/rooms_controller.rb'
-    - 'app/models/step/split.rb'

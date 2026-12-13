@@ -1,11 +1,19 @@
+# ActionCable 的 pub/sub 用 Solid Cable：訊息寫進 solid_cable_messages 表、各 process 輪詢（Phase 5b R-3、D-7）。
+# 不設 connects_to：跟主資料共用同一個 Postgres database，部署只要一個 Postgres。
+# 下面三個值都是 Solid Cable 的預設值，寫出來方便調整：
+# - polling_interval：回合制遊戲感覺不出 0.1 秒延遲，嫌慢再調小（DB 負擔變大）
+# - message_retention＋autotrim：舊訊息自動清掉，表不會無限長大
+default: &default
+  adapter: solid_cable
+  polling_interval: 0.1.seconds
+  message_retention: 1.day
+  autotrim: true
+
 development:
-  adapter: redis
-  url: <%= ENV.fetch("REDIS_URL") { "redis://localhost:6379/1" } %>
+  <<: *default
 
 test:
   adapter: test
 
 production:
-  adapter: redis
-  url: <%= ENV.fetch("REDIS_URL") { "redis://localhost:6379/1" } %>
-  channel_prefix: split_production
+  <<: *default

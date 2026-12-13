@@ -7,11 +7,6 @@ module ApplicationCable
       logger.add_tags "#{current_user.id}, #{current_user.nickname}"
     end
 
-    def disconnect
-      # Any cleanup work needed when the cable connection is cut.
-      $redis.del("used:#{current_user.id}:gaas_auth0_token") if current_user
-    end
-
     private
 
     def find_verified_user
@@ -32,10 +27,8 @@ module ApplicationCable
           Rails.logger.debug { "decoded_token: #{decoded_token}" }
           Rails.logger.debug { 'try to find the user' }
 
-          if (current_user = Visitor.find_by(id: decoded_token[:sub]))
-            $redis.set("user:#{current_user.id}:gaas_auth0_token", token) if decoded_token[:gaas_auth0_token]
-            return current_user
-          end
+          current_user = Visitor.find_by(id: decoded_token[:sub])
+          return current_user if current_user
         end
       end
 

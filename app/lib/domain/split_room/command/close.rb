@@ -5,19 +5,16 @@ module Domain
         def initialize(params = {})
           @room = params[:room]
           @user = Visitor.find_by(id: params.dig(:user_request, :sub))
-          @gaas_auth0_token = params.dig(:user_request, :gaas_auth0_token)
           @error = nil
         end
 
-        attr_reader :room, :user, :gaas_auth0_token
+        attr_reader :room, :user
         attr_accessor :error
 
         def call
           validate!
           return self unless error.nil?
 
-          # TODO: Refactor the integration with GAAS
-          room.call_gaas_end_game(gaas_auth0_token)
           room.close
 
           Domain::CloseRoomEvent.new(room_id: room.id).dispatch

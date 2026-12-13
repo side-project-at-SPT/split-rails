@@ -29,7 +29,7 @@ Split (also known as Battle Sheep) is a board game where players compete to cont
 - **Backend**: Ruby on Rails
 - **Database**: PostgreSQL
 - **Real-time Communication**: Action Cable (WebSockets)
-- **Caching and Pub/Sub**: Redis
+- **Pub/Sub**: Solid Cable on PostgreSQL (no Redis since 2026-12)
 - **Frontend**: Separate repository (https://github.com/side-project-at-SPT/split-front)
 
 ## How to Use This Documentation

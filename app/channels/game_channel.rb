@@ -90,27 +90,23 @@ class GameChannel < ApplicationCable::Channel
 
   private
 
-  # 三處必須用同一把 key，所以集中在這裡產生。
-  # （原本 player_left_game 的字串多打了一個 @，導致離線標記永遠刪不掉，
+  # 連線狀態存在 player_presences 表（Phase 5b R-2）。
+  # （Redis 時期 player_left_game 的 key 多打了一個 @，離線標記永遠刪不掉，
   #   player_is_connected? 因此永遠回 true。）
-  def connected_key(game_id, player_id)
-    "game_#{game_id}:#{player_id}:connected"
-  end
-
   def player_joined_game(game_id, player_id)
-    $redis.set(connected_key(game_id, player_id), true, ex: 1.hour.to_i)
+    PlayerPresence.join!(game_id:, player_id:)
 
     broadcast_to(@game, { event: 'player_joined_game', player_state: })
   end
 
   def player_left_game(game_id, player_id)
-    $redis.del(connected_key(game_id, player_id))
+    PlayerPresence.leave!(game_id:, player_id:)
 
     broadcast_to(@game, { event: 'player_left_game', player_state: })
   end
 
   def player_is_connected?(game_id, player_id)
-    $redis.get(connected_key(game_id, player_id)).present?
+    PlayerPresence.connected?(game_id:, player_id:)
   end
 
   def player_state

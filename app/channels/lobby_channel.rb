@@ -2,11 +2,7 @@ class LobbyChannel < ApplicationCable::Channel
   def subscribed
     stream_from 'lobby_channel'
 
-    if current_user.is_a?(Visitor)
-      $redis.hset('lobby_channel_users', current_user.id, current_user.name)
-    else
-      $redis.hset('lobby_channel_users', current_user, current_user)
-    end
+    LobbyPresence.add(current_user)
   end
 
   def receive(data)
@@ -24,11 +20,7 @@ class LobbyChannel < ApplicationCable::Channel
 
   def unsubscribed
     # Any cleanup needed when channel is unsubscribed
-    if current_user.is_a?(Visitor)
-      $redis.hdel('lobby_channel_users', current_user.id)
-    else
-      $redis.hdel('lobby_channel_users', current_user)
-    end
+    LobbyPresence.remove(current_user)
     stop_all_streams
   end
 end

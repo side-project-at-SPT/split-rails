@@ -7,8 +7,6 @@ Rails.application.routes.draw do
       resources :users, only: %i[create index] do
         collection do
           post 'login-as-visitor'
-          post 'login-via-gaas-token'
-          get 'me-via-gaas-token'
         end
       end
       get 'me', to: 'users#show'
@@ -25,8 +23,8 @@ Rails.application.routes.draw do
           post 'ai_players', to: 'rooms#bots'
         end
       end
-      # 對局的操作只走 WebSocket（GameChannel）；HTTP 只留查詢、GaaS 開局與結束（D-2）
-      resources :games, only: %i[show destroy create]
+      # 對局的操作只走 WebSocket（GameChannel）；HTTP 只留查詢與結束（D-2）
+      resources :games, only: %i[show destroy]
       resources :bots, only: %i[create index update destroy show]
     end
   end

@@ -3,6 +3,7 @@ class Visitor < ApplicationRecord
 
   has_one :visitors_room, dependent: :destroy
   has_one :room, through: :visitors_room
+  has_one :lobby_presence, dependent: :delete
   belongs_to :bot, optional: true
 
   validates :name, presence: true, uniqueness: true

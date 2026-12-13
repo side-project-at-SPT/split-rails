@@ -67,9 +67,17 @@ RSpec.describe "#{version}/Users", type: :request do
       produces 'application/json'
 
       response 200, 'ok.' do
-        before { user }
+        let(:offline_user) { Visitor.new_visitor }
 
-        run_test!
+        before do
+          LobbyPresence.add(user)
+          offline_user
+        end
+
+        run_test! do |response|
+          online = JSON.parse(response.body)['users'].to_h { |u| [u['id'], u['is_online']] }
+          expect(online).to include(user.id => true, offline_user.id => false)
+        end
       end
 
       response 401, 'unauthorized.' do

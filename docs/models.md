@@ -24,6 +24,8 @@ classDiagram
         +name: string
         +owner_id: integer
         +closed_at: datetime
+        +game_starts_at: datetime
+        +game_start_interrupted: boolean
         +start_new_game(seed)
         +closed?()
         +close()
@@ -74,6 +76,22 @@ classDiagram
         +from_grid()
     }
 
+    class PlayerPresence {
+        +game_id: integer
+        +player_id: integer
+        +connected_at: datetime
+        +join!(game_id, player_id)$
+        +leave!(game_id, player_id)$
+        +connected?(game_id, player_id)$
+    }
+
+    class LobbyPresence {
+        +visitor_id: integer
+        +add(visitor)$
+        +remove(visitor)$
+        +online?(visitor_id)$
+    }
+
     class Bot {
         +name: string
         +visitor_id: integer
@@ -94,6 +112,8 @@ classDiagram
     Visitor "1" -- "1" Room : through VisitorsRoom
     Room "1" -- "*" Game : has_many
     Game "1" -- "*" GameStep : has_many
+    Game "1" -- "*" PlayerPresence : has_many
+    Visitor "1" -- "0..1" LobbyPresence : has_one
     Bot "1" -- "*" AiPlayer : has_many
     Visitor "1" -- "*" Bot : has_many as owner
     AiPlayer "1" -- "1" Visitor : belongs_to as player

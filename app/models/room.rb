@@ -14,38 +14,6 @@ class Room < ApplicationRecord
     closed_at.present?
   end
 
-  def call_gaas_end_game(auth0_token)
-    room_id = $redis.get("gaas_room_id_of:#{id}")
-    return unless room_id
-
-    token_to_close_room = if auth0_token.nil?
-                            # use reserve gaas token to call gaas end game
-                            $redis.lrange("room:#{id}:gaas_tokens", 0, -1)
-                          else
-                            [auth0_token]
-                          end
-
-    token_to_close_room.each do |token|
-      uri = URI("https://api.gaas.waterballsa.tw/rooms/#{room_id}:endGame")
-      req = Net::HTTP::Post.new uri
-      req['Authorization'] = "Bearer #{token}"
-      res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) do |http|
-        http.request req
-      end
-      if res.code.to_i.between?(200, 299)
-        $redis.del("gaas_room_id_of:#{id}")
-        $redis.del("room:#{id}:gaas_tokens")
-        Rails.logger.warn { "Successfully end game #{res.body}" }
-        return 0
-      else
-        # do not raise error, just log it
-        Rails.logger.warn { "Failed to end game #{res.body}" }
-      end
-    end
-
-    Rails.logger.warn { 'Failed to end game' }
-  end
-
   def close
     return nil if closed?
 
@@ -66,12 +34,16 @@ class Room < ApplicationRecord
     end
   end
 
+  def game_start_countdown
+    RoomCountdown.new(id)
+  end
+
   def start_in_seconds
-    $redis.get("room_#{id}:game_start_in_seconds").to_i
+    game_start_countdown.seconds
   end
 
   def countdown_game_start(seconds: 5)
-    $redis.set("room_#{id}:game_start_in_seconds", seconds)
+    game_start_countdown.start!(seconds:)
   end
 
   def countdown
@@ -79,9 +51,8 @@ class Room < ApplicationRecord
 
     return unless start_in_seconds.positive?
 
+    # 剩餘秒數由 game_starts_at 的時間差算出，這裡只要等一秒
     sleep 1
-
-    $redis.decr("room_#{id}:game_start_in_seconds")
   end
 
   def status

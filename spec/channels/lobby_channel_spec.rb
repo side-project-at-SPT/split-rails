@@ -11,7 +11,7 @@ RSpec.describe LobbyChannel, type: :channel do
 
       expect(subscription).to be_confirmed
       expect(subscription).to have_stream_from('lobby_channel')
-      expect($redis.hexists('lobby_channel_users', user.id)).to be true
+      expect(LobbyPresence.online?(user.id)).to be true
     end
   end
 
@@ -20,7 +20,7 @@ RSpec.describe LobbyChannel, type: :channel do
       subscribe
       unsubscribe
 
-      expect($redis.hexists('lobby_channel_users', user.id)).to be false
+      expect(LobbyPresence.online?(user.id)).to be false
     end
   end
 

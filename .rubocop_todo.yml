@@ -64,7 +64,6 @@ Metrics/ClassLength:
 Metrics/CyclomaticComplexity:
   Exclude:
     - 'app/channels/room_channel.rb'
-    - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
     - 'app/models/game.rb'
     - 'app/models/step/base_step.rb'
@@ -80,7 +79,6 @@ Metrics/MethodLength:
     - 'app/controllers/api/v1/rooms_controller.rb'
     - 'app/controllers/api/v1/users_controller.rb'
     - 'app/lib/api/json_web_token.rb'
-    - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
     - 'app/models/step/base_step.rb'
     - 'app/models/step/play.rb'
@@ -90,7 +88,6 @@ Metrics/MethodLength:
 Metrics/PerceivedComplexity:
   Exclude:
     - 'app/channels/room_channel.rb'
-    - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
     - 'app/models/step/base_step.rb'
     - 'app/models/step/play.rb'
@@ -138,7 +135,6 @@ Style/GlobalVars:
 # Offense count: 2
 Style/MultilineBlockChain:
   Exclude:
-    - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
 
 # Offense count: 1

@@ -59,6 +59,29 @@ module Domain
         grid['is_blocked'] || grid['stack']['amount'] == 1 || all_neighbors_capture?(grid, pastures)
       end
 
+      # 從 (x, y) 往六個方向直線滑行，各自停在撞到東西或出界前的最後一格空地。
+      # 回傳每個能動的方向的終點 [x, y]（某方向第一格就不是空地則略過），順序同 NEIGHBOR_OFFSETS。
+      # 分割的合法終點只有這些（B-6）；ShowAvailableSplitAction 也用它產生動作。
+      def slide_destinations(coord_x:, coord_y:, pastures:)
+        empty = pastures.select { |g| g['stack']['amount'].zero? }.to_set { |g| [g['x'], g['y']] }
+
+        NEIGHBOR_OFFSETS.filter_map do |offset|
+          destination = slide_end([coord_x, coord_y], offset, empty)
+          destination unless destination == [coord_x, coord_y]
+        end
+      end
+
+      # 從 start 沿 offset 方向一直走，回傳最後一格空地（第一格就不是空地則回傳 start）
+      def slide_end(start, offset, empty)
+        current = start
+        loop do
+          following = [current[0] + offset[0], current[1] + offset[1]]
+          return current unless empty.include?(following)
+
+          current = following
+        end
+      end
+
       def next_available_player_index(current_player_index:, colors:, pastures:)
         available_pastures = []
 

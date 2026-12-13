@@ -64,6 +64,25 @@ RSpec.describe Domain::Common do
     end
   end
 
+  describe '.slide_destinations' do
+    def cell(col, row, amount = 0)
+      { 'x' => col, 'y' => row, 'stack' => { 'color' => amount.zero? ? 'blank' : 'red', 'amount' => amount } }
+    end
+
+    it '每個方向滑到撞到東西或出界前的最後一格' do
+      pastures = [cell(0, 0, 4), cell(1, 0), cell(2, 0), cell(3, 0, 2), cell(0, 1), cell(0, 2)]
+
+      # [1, 0] 方向在 (3,0) 前停下；[0, 1] 方向滑到 (0,2) 出界前
+      expect(described_class.slide_destinations(coord_x: 0, coord_y: 0, pastures:)).to contain_exactly([2, 0], [0, 2])
+    end
+
+    it '第一格就不是空地的方向不產生終點' do
+      pastures = [cell(0, 0, 4), cell(1, 0, 3)]
+
+      expect(described_class.slide_destinations(coord_x: 0, coord_y: 0, pastures:)).to be_empty
+    end
+  end
+
   describe '.next_available_player_index' do
     context 'when both players can play' do
       let(:pastures) do

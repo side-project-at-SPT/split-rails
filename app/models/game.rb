@@ -68,17 +68,6 @@ class Game < ApplicationRecord
     end
   end
 
-  def valid_position?(_params)
-    # TODO: implement this method
-    Rails.logger.info { 'todo: implement Game#valid_position?' }
-    true
-
-    # return false unless params[:x].is_a?(Integer) && params[:y].is_a?(Integer)
-    # return false unless (0..2).cover?(params[:x]) && (0..2).cover?(params[:y])
-
-    # steps.none? { |step| step['x'] == params[:x] && step['y'] == params[:y] }
-  end
-
   def pastures
     if steps.empty?
       []

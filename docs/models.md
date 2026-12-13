@@ -54,7 +54,6 @@ classDiagram
         +on_going?()
         +finished?()
         +game_phase()
-        +valid_position?(params)
         +pastures()
         +place_stack(target_x, target_y)
         +split_stack(origin_x, origin_y, target_x, target_y, target_amount)

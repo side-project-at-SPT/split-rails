@@ -69,10 +69,11 @@ module Step
       end
 
       return 'You can only split a stack with more than 1 sheep' unless original_grid['stack']['amount'] > 1
-      # TODO: implement continuous_path?（B-6）
-      return 'The path between the original grid and the destination grid should be continuous' unless continuous_path?
       return 'The destination pasture is not found' unless target
       return 'The pasture is already captured' unless target['stack']['amount'].zero?
+      unless continuous_path?(original_grid)
+        return 'The path between the original grid and the destination grid should be continuous'
+      end
       unless (original_grid['stack']['amount'] - @destination_grid['stack']['amount']).positive?
         return 'At least one sheep should be left in the original grid'
       end
@@ -132,8 +133,12 @@ module Step
       Rails.logger.info { blocked.map { |g| [g['x'], g['y']] } }
     end
 
-    def continuous_path?
-      true
+    # 終點必須是從原地往六個方向之一直線滑到底的那一格（B-6）。
+    # 原本直接回傳 true：只要座標是空地，任何地方都能「跳」過去
+    def continuous_path?(original_grid)
+      Domain::Common
+        .slide_destinations(coord_x: original_grid['x'], coord_y: original_grid['y'], pastures: @previous_pastures)
+        .include?([@destination_grid['x'], @destination_grid['y']])
     end
 
     def generate_animation_event(player:, from_x:, from_y:, to_x:, to_y:)

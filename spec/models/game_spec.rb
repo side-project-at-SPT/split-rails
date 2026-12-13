@@ -85,6 +85,32 @@ RSpec.describe Game, type: :model do
       expect(result.errors.full_messages).to include('You can only split your own stack')
     end
 
+    describe '移動合法性（B-6）' do
+      # 一條直線 (0,0)～(3,0)，外加一格不在同一直線上的 (2,1)
+      let(:cells) { [[0, 0], [1, 0], [2, 0], [3, 0], [2, 1]] }
+      let(:path_error) { 'The path between the original grid and the destination grid should be continuous' }
+
+      before { lay_out(game, cells, { [0, 0] => [my_color, 4] }) }
+
+      it '直線滑到底的那一格可以' do
+        result = game.split_stack(origin_x: 0, origin_y: 0, target_x: 3, target_y: 0, target_amount: 1)
+
+        expect(result.errors).to be_empty
+      end
+
+      it '停在半路不行（後面還有空地）' do
+        result = game.split_stack(origin_x: 0, origin_y: 0, target_x: 1, target_y: 0, target_amount: 1)
+
+        expect(result.errors.full_messages).to include(path_error)
+      end
+
+      it '跳到不在直線上的空地不行' do
+        result = game.split_stack(origin_x: 0, origin_y: 0, target_x: 2, target_y: 1, target_amount: 1)
+
+        expect(result.errors.full_messages).to include(path_error)
+      end
+    end
+
     it '原地只剩一隻時回傳錯誤' do
       lay_out(game, cells, { [0, 0] => [my_color, 1] })
 

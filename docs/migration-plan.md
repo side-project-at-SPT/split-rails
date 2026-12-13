@@ -878,9 +878,15 @@ HTTP 只剩 `POST /games`（GaaS）、`GET`、`DELETE`。拿掉 HTML 登入後�
 `config/tailwind.config.js`、application layout、`Procfile.dev`、`bin/importmap`；Dockerfile 不再跑 `assets:precompile`；
 `bin/dev` 改成直接 `rails server`。Swagger UI（`/api-docs`）由 rswag-ui 自己提供靜態檔，不受影響。
 
-### D-4　ActiveJob backend 選哪個？（影響 Phase 7）
+### D-4　ActiveJob backend 選哪個？（影響 Phase 7）　✅ **已決定：Solid Queue（PostgreSQL）**（2026-12-13）
 
 Solid Queue（Rails 8 預設，用現有 PostgreSQL，不用加元件）vs Sidekiq（生態成熟，但要再一個 Redis）。
+
+選 Solid Queue：Phase 5b 剛把 Redis 拿掉，Sidekiq 會把它加回來。做法跟 Solid Cable 一致——
+不開獨立的 queue database（安裝產生的 `db/queue_schema.rb` 改成一般 migration 放主資料庫）；
+worker 由 `config/puma.rb` 的 `plugin :solid_queue` 帶起（fork 出 supervisor／dispatcher／worker），部署仍只有一個容器。
+只想跑 web 時設 `SOLID_QUEUE_IN_PUMA=false`，另外用 `bin/jobs`。development 也用 Solid Queue，test 維持測試用 adapter。
+已完成的 job 由 `config/recurring.yml` 每小時清一次（production）。
 
 ### D-6　Web server 用 Puma 還是 Falcon？　✅ **已決定：先用 Puma，Falcon 延後**（2026-12-13）
 

@@ -84,10 +84,8 @@ Metrics/MethodLength:
     - 'app/lib/api/json_web_token.rb'
     - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
-    - 'app/models/game.rb'
     - 'app/models/step/base_step.rb'
     - 'app/models/step/play.rb'
-    - 'app/models/step/split.rb'
 
 # Offense count: 7
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
@@ -96,7 +94,6 @@ Metrics/PerceivedComplexity:
     - 'app/channels/room_channel.rb'
     - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
-    - 'app/models/game.rb'
     - 'app/models/step/base_step.rb'
     - 'app/models/step/play.rb'
     - 'app/models/step/split.rb'
@@ -183,4 +180,3 @@ Layout/LineLength:
     - 'app/channels/room_channel.rb'
     - 'app/controllers/api/v1/preferences_controller.rb'
     - 'app/controllers/api/v1/rooms_controller.rb'
-    - 'app/models/step/split.rb'

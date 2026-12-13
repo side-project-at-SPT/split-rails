@@ -110,46 +110,24 @@ class Game < ApplicationRecord
     ).exec
   end
 
+  # 驗證全部在 Step::Split 裡（S-2）；這裡只負責找出原地並組參數
   def split_stack(
     origin_x:, origin_y:,
     target_x:, target_y:,
     target_amount:
   )
-    current_player_color = players[current_player_index]['color']
-
     original_grid = pastures.find do |pasture|
       (pasture['x'] == origin_x) && (pasture['y'] == origin_y)
     end
 
-    errors.add(:base, 'The pasture is not found') and return self if original_grid.nil?
-
-    if original_grid['stack']['color'] != current_player_color
-      errors.add(:base, 'You can only split your own stack') and return self
-    end
-
-    if original_grid['is_blocked']
-      # NOTE: 這裡原本還有一段列印鄰居格的除錯 log，是從 Step::Split 複製過來的，
-      #       但它用的 @previous_pastures 在 Game 裡從未被賦值，一執行就
-      #       NoMethodError。Step::Split 已經有同樣的除錯 log（且那邊的 ivar
-      #       是有值的），所以這裡直接移除，不重複。
-      Rails.logger.warn { "Origin pasture is blocked: #{original_grid}" }
-      errors.add(:base, 'You can only split a stack in a non-blocked pasture') and return self
-    end
-
-    if original_grid['stack']['amount'] <= 1
-      errors.add(:base, 'You can only split a stack with more than 1 sheep') and return self
-    end
-
-    # TODO: check path between original and target is continuous
-
     Step::Split.new(
       self,
-      original_grid:,
+      original_grid: original_grid || { 'x' => origin_x, 'y' => origin_y },
       destination_grid: {
         'x' => target_x,
         'y' => target_y,
         'stack' => {
-          'color' => current_player_color,
+          'color' => current_player['color'],
           'amount' => target_amount
         }
       }

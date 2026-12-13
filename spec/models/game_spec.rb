@@ -44,7 +44,7 @@ RSpec.describe Game, type: :model do
 
       result = game.split_stack(origin_x: 99, origin_y: 99, target_x: 2, target_y: 0, target_amount: 1)
 
-      expect(result.errors.full_messages).to include('The pasture is not found')
+      expect(result.errors.full_messages).to include('The original pasture is not found')
     end
 
     it '原地不是自己的堆時回傳錯誤' do
@@ -63,6 +63,21 @@ RSpec.describe Game, type: :model do
 
       expect(result.errors.full_messages)
         .to include('You can only split a stack with more than 1 sheep')
+    end
+  end
+
+  describe '#random_split_stack' do
+    let(:game) { create_game(players_number: 2).last }
+    let(:cells) { [[0, 0], [1, 0], [2, 0]] }
+
+    # 重構前：沒有可分割的堆時把 nil 傳給 Step::Split，一讀 original_grid['x'] 就 NoMethodError
+    it '沒有可分割的堆時回傳錯誤，而不是拋例外' do
+      lay_out(game, cells, { [0, 0] => [game.current_player['color'], 1] })
+
+      result = nil
+      expect { result = game.random_split_stack }.not_to raise_error
+
+      expect(result.errors.full_messages).to include('The original pasture is not found')
     end
   end
 end

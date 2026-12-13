@@ -25,7 +25,6 @@ Metrics/AbcSize:
     - 'app/controllers/api/v1/users_controller.rb'
     - 'app/controllers/sessions_controller.rb'
     - 'app/lib/api/json_web_token.rb'
-    - 'app/lib/domain/common.rb'
     - 'app/lib/domain/split_game/command/close.rb'
     - 'app/lib/domain/split_game/command/play.rb'
     - 'app/lib/domain/split_game/command/split.rb'

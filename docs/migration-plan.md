@@ -692,6 +692,7 @@ Rails 8 的重大變化與本專案的關係：
 **目標**：部署只剩一個 Rails app＋一個 Postgres，跟 hobby-vm 上其他服務的模式一樣，
 也不用為了 GaaS 的對應資料替 Redis 開 AOF。決策見 D-7。
 
+> ✅ **前提已確認（2026-12-13）**：Activity 版沿用 ActionCable。以下為原文：
 > ⚠️ **前提**：Discord Activity 遷移（split-front milestone 001）如果選 Firestore／Supabase
 > 做即時同步，ActionCable 會整個拿掉，R-3 就白做。**動手前先確認 Activity 的通訊架構**；
 > R-1、R-2 不論哪個方向都用得到。
@@ -723,7 +724,9 @@ Rails 8 的重大變化與本專案的關係：
       - 「過期」改成寫入時間＋查詢時比對，不靠排程清理
       - 開局倒數改成存 `starts_at` 之後，`Room#countdown` 的 `sleep 1`（S-4a）
         可以改成前端自己倒數、後端只在時間到時檢查一次
-- [ ] **R-3 ActionCable 改用 Solid Cable**
+- [x] **R-3 ActionCable 改用 Solid Cable**——2026-12-13 完成（Activity 版的通訊確定沿用 ActionCable）：不開獨立 database、與主資料共用；
+      多了 `config/initializers/solid_cable.rb` 在 process 結束時寫完批次佇列（4.1 不會自己做）；
+      驗收用腳本讓兩個 WebSocket 玩家下完一局取代兩個瀏覽器；事件順序問題記在 `BACKLOG.md`
       - Gemfile 加 `solid_cable`，跑 `bin/rails solid_cable:install`
       - `config/cable.yml` 的 development／production 改成 `adapter: solid_cable`（test 維持 `test`）
       - **要不要開獨立的 cable 資料庫**：Rails 8 樣板預設用 `connects_to` 指向另一個 database。
@@ -732,7 +735,7 @@ Rails 8 的重大變化與本專案的關係：
       - `polling_interval` 先用預設（0.1 秒）；回合制遊戲感覺不出這個延遲，嫌慢再調
       - `message_retention` 先用預設（1 天），並開 `autotrim`，訊息表不會無限長大
       - 驗收：docker compose 起服務，兩個瀏覽器各開一個玩家下完一局，畫面同步正常
-- [ ] **R-4 清掉 Redis**
+- [ ] **R-4 清掉 Redis**——**等 GaaS 的結論**：`GaasSession` 還在 Redis（使用者 2026-12-13 決定 GaaS 先不處理）
       - Gemfile 移除 `redis`；刪 `config/initializers/redis.rb`
       - `docker-compose.dev.yml` 拿掉 redis service 與 `REDIS_URL`
       - `.rubocop_todo.yml` 裡 `Style/GlobalVars` 的 29 項跟著消失

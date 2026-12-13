@@ -30,13 +30,13 @@
 **為什麼：** ActionCable 把每則訊息丟進 worker pool 的多條執行緒送出，**抵達順序不保證等於廣播順序**。
 Phase 5b R-3 換成 Solid Cable 後更常發生：每 0.1 秒輪詢一次，連續廣播的幾則常在同一次輪詢一起讀出、同時送出。
 
-R-3 驗收時量過（兩位玩家下完一局，Solid Cable 9 局／Redis 4 局）：
+R-3 驗收時量過（兩位玩家下完一局，Solid Cable 11 局／Redis 7 局）：
 
 | | Solid Cable | Redis |
 |---|---|---|
-| 兩位玩家收到的事件順序不同 | 9 局都有 | 0 局 |
+| 兩位玩家收到的事件順序不同 | 11 局都有 | 0 局 |
 | `stack_splitted` 與 `turn_started` 對調 | 常見 | 沒看到 |
-| `game_over` 比最後一手的 `stack_splitted` 先到 | 3 局 | 沒看到 |
+| `game_over` 比最後一手的 `stack_splitted` 先到 | 4 局 | 沒看到 |
 | 落子事件的盤面 `step` 倒退 | 0 次 | 0 次 |
 
 目前對前端的影響不大：`turn_started` 前端沒處理；`game_over` 只設旗標，最後的盤面晚幾毫秒到仍會套用。

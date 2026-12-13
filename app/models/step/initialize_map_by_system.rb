@@ -19,7 +19,8 @@ module Step
 
       srand(@seed) if @seed
 
-      flag_map_generate_strategy = MapGenerateStrategyFlag.value || SIMPLY_RANDOMLY_PLACE_GRID
+      # 原本存在 Redis 的 flag_map_generate_strategy；Phase 5b R-2 改成環境變數
+      flag_map_generate_strategy = ENV.fetch('MAP_GENERATE_STRATEGY', SIMPLY_RANDOMLY_PLACE_GRID)
       case flag_map_generate_strategy.to_i
       when DROP_GRID_FROM_SQUARE_GRIDS
         generate_map_by_drop_grid_of_square_grids(players_number: @game.players.size)

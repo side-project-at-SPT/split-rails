@@ -42,17 +42,4 @@ RSpec.describe 'KeyValueStore 的各用途封裝' do
       described_class.clear_room(other_id)
     end
   end
-
-  describe MapGenerateStrategyFlag do
-    it '沒設時是 nil，設了就讀得到' do
-      original = redis.get(described_class::KEY)
-      redis.del(described_class::KEY)
-      expect(described_class.value).to be_nil
-
-      redis.set('flag_map_generate_strategy', '1')
-      expect(described_class.value).to eq('1')
-    ensure
-      original ? redis.set(described_class::KEY, original) : redis.del(described_class::KEY)
-    end
-  end
 end

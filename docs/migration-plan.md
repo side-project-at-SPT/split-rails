@@ -715,6 +715,11 @@ Rails 8 的重大變化與本專案的關係：
         key 字串只出現在一個地方（B-7 多打一個 `@` 就是 key 散落各處造成的）
       - 這一步只換寫法、後端仍是 Redis，現有測試＋characterization test 必須全綠
 - [ ] **R-2 換掉封裝物件的後端**：照上表逐一搬到 Postgres，每種用途一個 commit
+      - 2026-12-13 進度：GaaS 以外都搬完——開局倒數（`rooms.game_starts_at`／`game_start_interrupted`）、
+        玩家連線狀態（`player_presences`）、大廳線上名單（`lobby_presences`）、地圖策略旗標（環境變數 `MAP_GENERATE_STRATEGY`）
+      - **GaaS 先不處理**（使用者 2026-12-13 決定）：`GaasSession` 留在 Redis，所以 R-4 要等 GaaS 有結論才能做完
+      - 換後端前先補了開局倒數的特性測試，順手修掉「倒數被取消仍開局」的地雷（中止判斷依賴廣播的回傳值，換 adapter 就壞）
+      - ⚠️ 部署前：查 production Redis 的 `flag_map_generate_strategy`，有設的話改設同值的 `MAP_GENERATE_STRATEGY`
       - 「過期」改成寫入時間＋查詢時比對，不靠排程清理
       - 開局倒數改成存 `starts_at` 之後，`Room#countdown` 的 `sleep 1`（S-4a）
         可以改成前端自己倒數、後端只在時間到時檢查一次

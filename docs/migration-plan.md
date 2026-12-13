@@ -25,6 +25,18 @@
 2. **升級前先有安全網**——目前核心規則引擎（`Step::Play` + `Step::Split`，約 300 行）只有 90 行測試，channel spec 全空。沒有網就升級等於盲跳。
 3. **先刪、再升、最後改**——死碼先刪掉可以縮小遷移面積；結構重構放在升級之後，避免在舊版 Rails 上重構完又為新版慣例再改一次。
 4. **Rails 逐版升級**——7.1 → 7.2 → 8.0 → 8.1，每版用 `new_framework_defaults_*.rb` 漸進開啟，不要一次跳。
+5. **一律在 docker 裡跑，本機不裝 Ruby**（2026-12-13 決定）——計畫裡寫的 `bundle …`、`bin/rails …`、`rspec`
+   都是指在 container 裡執行：
+
+   ```bash
+   dc() { docker compose -f docker-compose.dev.yml "$@"; }
+   dc run --rm app bundle update rails          # 改 Gemfile.lock（bind mount，會寫回 repo）
+   dc run --rm app bin/rails app:update
+   dc run --rm app bundle exec rspec
+   ```
+
+   gem 裝在 named volume `bundle`（`/usr/local/bundle`），所以 `bundle install`／`update` 不用重建 image；
+   **只有換 Ruby 版本時要清掉這個 volume**（見 Phase 2）。
 
 ---
 
@@ -74,7 +86,7 @@ docker compose -f docker-compose.dev.yml down -v                             # �
 ```
 
 > **Ruby 版本**：`Dockerfile.dev` 的 `ARG RUBY_VERSION` 與 `.ruby-version` 一致（目前 3.3.4）。
-> Phase 2 升級時兩處一起改。本機的 RVM ruby 不再是必要條件。
+> Phase 2 升級時兩處一起改。本機不裝 Ruby（執行原則第 5 點）。
 
 ---
 
@@ -481,12 +493,16 @@ controller 的 `end_game_via_gaas_token`（−36 行），把邏輯搬進
 ## Phase 2 — Ruby 3.3.4 → 3.4.9
 
 **先升 Ruby 再升 Rails**：Rails 7.1.5 已支援 Ruby 3.4，可以獨立驗證，把變因分開。
-（本機已是 3.4.4；3.5.0 目前只有 preview1，不納入。）
+（3.5.0 目前只有 preview1，不納入。本機的 Ruby 版本無關，一律用 docker。）
 
 - [ ] **2.1** `.ruby-version` → `ruby-3.4.9`
-- [ ] **2.2** `Dockerfile` 的 `ARG RUBY_VERSION=3.3.4` → `3.4.9`
+- [ ] **2.2** `Dockerfile` 與 `Dockerfile.dev` 的 `ARG RUBY_VERSION=3.3.4` → `3.4.9`
       - CI 是 `ruby-version: .ruby-version`，不用另外改
-- [ ] **2.3** `bundle install` 重建 `Gemfile.lock`
+- [ ] **2.3** 重建 image 並清掉舊的 gem volume，再重建 `Gemfile.lock`
+      - ⚠️ named volume `bundle` 會蓋掉 image 裡的 `/usr/local/bundle`，裡面是用 Ruby 3.3 編譯的 gem
+        （`pg`、`nio4r` 等 native extension），不清掉的話新 image 會載入舊的 `.so`
+      - `docker compose -f docker-compose.dev.yml down` → `docker volume rm split-dev_bundle`
+        → `docker compose -f docker-compose.dev.yml build` → `… run --rm app bundle install`
 - [ ] **2.4** 逐項檢查 Ruby 3.4 行為變化
       - **`Hash#inspect` 格式變了**（`{a: 1}` 取代 `{:a=>1}`）→ 檢查是否有測試在比對 inspect 字串
       - **frozen string literal**：用 `RUBYOPT=--enable-frozen-string-literal bundle exec rspec` 跑一次，看有沒有原地修改字串字面量的地方
@@ -507,7 +523,7 @@ uninitialized constant ActiveSupport::LoggerThreadSafeLevel::Logger
 目前 `Gemfile.lock` 鎖在 `concurrent-ruby (1.3.4)`，且 `logger (1.6.4)` 已在依賴樹中，**暫時安全**。
 若 `bundle update` 後踩到，在 Gemfile 明確加一行 `gem "logger"` 即可。
 
-**驗收**：本機 `rspec` 綠 + CI 綠 + `docker-compose -f docker-compose.dev.yml build` 成功。
+**驗收**：docker 裡 `rspec` 綠 + CI 綠 + `docker compose -f docker-compose.dev.yml build` 成功。
 
 ---
 
@@ -563,7 +579,7 @@ Rails 8 的重大變化與本專案的關係：
 - [ ] **5.5** 全面 `bundle update`，把其他 gem 也帶到最新
       （`rspec-rails` 8.0.4 / `rswag` 2.17.0 / `rack-attack` 6.8.0 都已支援 Rails 8）
 
-**驗收**：本機 + CI + docker + 一場完整對局，四處都通。
+**驗收**：docker 裡 `rspec` 綠 + CI 綠 + production `Dockerfile` build 成功 + 一場完整對局。
 
 ---
 
@@ -606,7 +622,7 @@ Rails 8 的重大變化與本專案的關係：
         （或直接用 primary，安裝時確認 Solid Cable 是否支援省略 `connects_to`）
       - `polling_interval` 先用預設（0.1 秒）；回合制遊戲感覺不出這個延遲，嫌慢再調
       - `message_retention` 先用預設（1 天），並開 `autotrim`，訊息表不會無限長大
-      - 驗收：本機兩個瀏覽器各開一個玩家下完一局，畫面同步正常
+      - 驗收：docker compose 起服務，兩個瀏覽器各開一個玩家下完一局，畫面同步正常
 - [ ] **R-4 清掉 Redis**
       - Gemfile 移除 `redis`；刪 `config/initializers/redis.rb`
       - `docker-compose.dev.yml` 拿掉 redis service 與 `REDIS_URL`

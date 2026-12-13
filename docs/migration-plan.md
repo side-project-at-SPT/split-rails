@@ -12,6 +12,10 @@
 | branch | `feature/issue-17`（領先 main 3 個 WIP commit，未 merge） | merge 回 main |
 | 測試 | 1027 行，5 個檔案是 `pending` 空殼 | 核心引擎有 characterization test |
 | CI lint | `bundle exec rubocop -f github \|\| true` | 移除 `\|\| true` |
+| Web server | Puma | Puma；Falcon 等 Rails 8.2 發布後再評估（D-6） |
+| ActionCable adapter | redis | **postgresql**（LISTEN/NOTIFY，D-7） |
+| Redis | `$redis` 存狀態＋cable pub/sub | **拿掉**（Phase 5b） |
+| 部署 | Zeabur（2026-10-16 已刪除） | hobby-vm 上的 Dokploy：一個 app＋一個 Postgres |
 
 **版本落差**：Rails 7.1（2023-10）→ 8.1（現行），跨 3 個 minor。Ruby 3.3 → 3.4 跨 1 個 minor。
 
@@ -488,7 +492,11 @@ controller 的 `end_game_via_gaas_token`（−36 行），把邏輯搬進
       - **frozen string literal**：用 `RUBYOPT=--enable-frozen-string-literal bundle exec rspec` 跑一次，看有沒有原地修改字串字面量的地方
       - bundled gems 外移（ostruct / csv 等）：**已確認本專案未使用**，無風險
 
-### ⚠️ 已知地雷：concurrent-ruby × logger
+### ~~⚠️ 已知地雷：concurrent-ruby × logger~~ ✅ 不受影響（2026-12-13 確認）
+
+> activesupport 7.1.5.1 的 `logger_thread_safe_level.rb` 開頭已經有 `require "logger"`，
+> 這個問題只影響 7.0 與更早的 7.1.x。concurrent-ruby 升到 1.3.5 以上也不會開不起來，
+> 不需要在 Gemfile 加 `gem "logger"`。以下保留原本的記錄。
 
 `concurrent-ruby` 1.3.5 移除了對 `logger` 的 require，在 Rails 7.1 會導致 boot 失敗：
 
@@ -533,9 +541,9 @@ Rails 8 的重大變化與本專案的關係：
 | 變化 | 對本專案的影響 | 建議 |
 |---|---|---|
 | **Propshaft 取代 Sprockets** | 前端是獨立的 Vue app，Rails 這邊幾乎沒有 asset（只有幾個 erb debug 頁） | 順手評估拿掉 `sprockets-rails` / `importmap-rails` / `turbo-rails` / `stimulus-rails` / `tailwindcss-rails` |
-| **Solid Cable 成為 ActionCable 預設** | 本專案用 redis adapter | **可以不動**，redis adapter 在 Rails 8 仍支援 |
+| **Solid Cable 成為 ActionCable 預設** | 本專案用 redis adapter | 升級期間不動；Phase 5b 改用 **postgresql** adapter（D-7），不採用 Solid Cable |
 | **Solid Queue 成為 ActiveJob 預設** | 本專案目前完全沒有 job backend | Phase 7 要引入時，Solid Queue 最省事（不用再加 Sidekiq + 另一個 Redis） |
-| **Kamal / Thruster** | 部署在 Zeabur | 不需要 |
+| **Kamal / Thruster** | 部署在 Dokploy（Zeabur 已於 2026-10-16 刪除） | 不需要 |
 | **Ruby >= 3.2 要求** | Phase 2 已滿足 | — |
 
 - [ ] **4.1** `bundle update rails` → 8.0.5
@@ -559,6 +567,67 @@ Rails 8 的重大變化與本專案的關係：
 
 ---
 
+## Phase 5b — 拿掉 Redis，全部改用 PostgreSQL
+
+**目標**：部署只剩一個 Rails app＋一個 Postgres，跟 hobby-vm 上其他服務的模式一樣，
+也不用為了 GaaS 的對應資料替 Redis 開 AOF。決策見 D-7。
+
+> ⚠️ **前提**：Discord Activity 遷移（split-front milestone 001）如果選 Firestore／Supabase
+> 做即時同步，ActionCable 會整個拿掉，R-3 就白做。**動手前先確認 Activity 的通訊架構**；
+> R-1、R-2 不論哪個方向都用得到。
+
+### `$redis` 的用途盤點（2026-12-13，共 29 處，扣掉 `json_web_token.rb` 註解掉的 3 行）
+
+| 用途 | key | 位置 | 搬去哪（建議） |
+|---|---|---|---|
+| 開局倒數 | `room_<id>:game_start_in_seconds` | `room.rb`、`room_channel.rb` | `rooms` 加欄位（例如 `starts_at`），倒數改用時間差算 |
+| 準備開局旗標 | `room_channel.rb:71`、`:168` 的 key | `room_channel.rb` | 同上，併進 `rooms` |
+| 玩家連線狀態（1 小時過期） | `game_<game>:<player>:connected` | `game_channel.rb` | 新表或 `games.players` JSON；過期改用 `updated_at` 判斷 |
+| 大廳線上名單 | hash `lobby_channel_users` | `lobby_channel.rb` | 新表 `lobby_presences`；Activity 版拿掉大廳後可以整個刪 |
+| GaaS 房間對應（1 小時過期） | `gaas_room_id_of:<room>` | `games_controller.rb`、`room.rb`、`room_channel.rb` | `rooms.gaas_room_id` 欄位 |
+| GaaS token | `user:<id>:gaas_auth0_token`、list `room:<id>:gaas_tokens`、`used:<id>:gaas_auth0_token` | `connection.rb`、`room_channel.rb`、`room.rb` | 新表；若 Activity 版不接 GaaS，跟著刪 |
+| 地圖產生策略旗標 | `flag_map_generate_strategy` | `step/initialize_map_by_system.rb` | 環境變數或設定表 |
+
+### 待辦
+
+- [ ] **R-1 封裝 `$redis`**（原 Phase 6 的 S-6，提前到這裡）
+      - 每種用途包成一個物件（例如 `RoomCountdown`、`PlayerPresence`、`GaasSession`），
+        key 字串只出現在一個地方（B-7 多打一個 `@` 就是 key 散落各處造成的）
+      - 這一步只換寫法、後端仍是 Redis，現有測試＋characterization test 必須全綠
+- [ ] **R-2 換掉封裝物件的後端**：照上表逐一搬到 Postgres，每種用途一個 commit
+      - 「過期」改成寫入時間＋查詢時比對，不靠排程清理
+      - 開局倒數改成存 `starts_at` 之後，`Room#countdown` 的 `sleep 1`（S-4a）
+        可以改成前端自己倒數、後端只在時間到時檢查一次
+- [ ] **R-3 ActionCable 改用 postgresql adapter**
+      - `config/cable.yml` 的 development／production 改成 `adapter: postgresql`（test 維持 `test`）
+      - **每個 server process 會多佔一條專用連線**做 LISTEN，`database.yml` 的 pool 要算進去
+      - 加一個測試：用 `spec/fixtures/game_transitions.json` 重播，斷言每一則廣播的 JSON
+        都小於 7,000 bytes（NOTIFY 上限 8,000 bytes，留一點空間），見下方實測
+- [ ] **R-4 清掉 Redis**
+      - Gemfile 移除 `redis`；刪 `config/initializers/redis.rb`
+      - `docker-compose.dev.yml` 拿掉 redis service 與 `REDIS_URL`
+      - `.rubocop_todo.yml` 裡 `Style/GlobalVars` 的 29 項跟著消失
+      - 文件（`docs/realtime_channels.md`、`docs/gaas_integration.md`、`docs/system_architecture.md`）改寫
+
+### 廣播大小實測（2026-12-13）
+
+最大的廣播是 `stack_splitted`／`stack_placed`：每一步都送整張盤面（`game_config`＋`game_data`＋`action`）。
+用 characterization fixture 的 4 場、122 步照同樣的結構組出 JSON 量測：
+
+| 人數 | 格數 | 大小 |
+|---|---|---|
+| 2 | 32 | 約 2.6 KB |
+| 3 | 48 | 約 3.8 KB |
+| 4 | 64 | 約 5.0 KB（全部步驟中最大 5,154 bytes） |
+
+在 8,000 bytes 以內，但只剩約 35% 的空間。fixture 的 nickname 都是 `none`，
+真實名字（Discord 最長 32 字）會再多一點。**之後要是加大地圖、增加人數上限、或在廣播裡加欄位
+（例如 Phase 8 的 `legal_actions`），會先撞到這個上限**——R-3 的測試就是為了在那時候擋下來。
+超過時的退路：廣播只送「有變化的格子」或只送事件通知讓前端 `GET /api/v1/games/:id`，
+或改用 Solid Cable（沒有大小限制）。
+
+---
+
 ## Phase 6 — 結構重構
 
 升級完成後再做，避免在舊版 Rails 上重構完又改一次。
@@ -576,7 +645,7 @@ Rails 8 的重大變化與本專案的關係：
       - 任何一處漏掉，前端就收不到更新 → 收進 Step 層或 command 層
 - [ ] **S-3 `Room` → `Game` 職責搬移**
       - `generate_players` / `start_new_game` 上面都掛著 `# TODO: move to Game model`
-- [ ] **S-6 封裝 `$redis`**
+- [x] ~~**S-6 封裝 `$redis`**~~ → 移到 Phase 5b 的 R-1
       - 房間倒數、GaaS token、大廳線上名單、地圖策略旗標全靠全域變數，key 字串散落各處
       - （B-7 那個多打的 `@` 就是這樣來的）
 - [ ] **S-7 決定入口架構**
@@ -675,6 +744,40 @@ Rails 8 的重大變化與本專案的關係：
 
 Solid Queue（Rails 8 預設，用現有 PostgreSQL，不用加元件）vs Sidekiq（生態成熟，但要再一個 Redis）。
 
+### D-6　Web server 用 Puma 還是 Falcon？　✅ **已決定：先用 Puma，Falcon 延後**（2026-12-13）
+
+想用 Falcon（fiber-based），但 split 的主要入口是 ActionCable 的 WebSocket，目前卡在這裡：
+
+- 官方整合 [falcon-rails](https://github.com/socketry/falcon-rails) 要求 Rails ≥ 8.0，並且**硬性依賴 async-cable**
+- [async-cable](https://github.com/socketry/async-cable) 的 README 自稱 proof-of-concept；
+  預設分支的 gemspec 鎖 `actioncable >= 8.2.0.alpha`，需要
+  [rails#50979](https://github.com/rails/rails/pull/50979) 的 `ActionCable::Server::Socket`，
+  **已發布的 Rails 8.0／8.1 裝不起來**（README 另一段說 ≤ 8.1 可以用 `actioncable-next`，與 gemspec 矛盾，未確認）
+- 原生 ActionCable 不靠 async-cable 能不能跑在 Falcon 上，文件沒有說明
+
+| 方案 | |
+|---|---|
+| **A. Puma 升到 Rails 8.1，等 Rails 8.2 發布、async-cable 穩定後再換 Falcon** | ✅ 換 server 只動 Gemfile 與啟動指令，之後再換成本低 |
+| B. 現在就上 Falcon，搭 `actioncable-next` 或 Rails main | 依賴 PoC 與未發布版本 |
+| C. HTTP 用 Falcon、WebSocket 交給 AnyCable | 多一個元件，AnyCable 還要自己的 broker |
+| D. 拿掉 ActionCable，用 `async-websocket` 自己寫 | 等於重寫三個 channel 與前端連線 |
+
+**重新評估的時機**：Rails 8.2 正式發布，且 async-cable 拿掉 proof-of-concept 標示。
+Falcon 對本專案的實際好處（開局倒數 `sleep 1`、AI 同步遞迴不再佔住執行緒）
+有一部分會被 Phase 7 的 ActiveJob 化與 R-2 的倒數改寫先解決。
+
+### D-7　ActionCable 的 pub/sub 用什麼？　✅ **已決定：postgresql adapter**（2026-12-13）
+
+| 方案 | 原理 | 延遲 | 限制 | |
+|---|---|---|---|---|
+| redis（現狀） | Redis pub/sub | 最低 | 多一個 Redis 要維運 | |
+| **postgresql** | Postgres LISTEN/NOTIFY | 幾乎即時 | **每則訊息 ≤ 8,000 bytes**；每個 process 佔一條專用連線 | ✅ |
+| Solid Cable | 訊息寫進資料表、定時輪詢（[solid_cable](https://github.com/rails/solid_cable)） | 輪詢間隔（約 100ms） | 間隔越短 DB 負擔越大 | 退路 |
+| async | 同 process 記憶體 | 即時 | 只能單一 process，官方定位為開發用 | |
+
+選 postgresql 的理由：不用加元件、推送不靠輪詢；實測最大廣播 5,154 bytes 在上限內（見 Phase 5b）。
+大小限制靠 R-3 的測試守住，超過時改用 Solid Cable 或縮小廣播內容。
+
 ---
 
 ## 風險清單
@@ -686,6 +789,8 @@ Solid Queue（Rails 8 預設，用現有 PostgreSQL，不用加元件）vs Sidek
 | 誤加 `allow_browser` 擋掉 API / WebSocket client | Phase 3 | 不要動 `ApplicationController` |
 | `app:update` 覆蓋手動調整的 config | Phase 3/4/5 | 逐一檢視 diff，不用 `--force` |
 | 一次開啟太多 framework defaults，出錯難定位 | Phase 3/4/5 | `new_framework_defaults_*.rb` 逐項開，每項跑一次測試 |
+| 廣播超過 NOTIFY 的 8,000 bytes 上限 | Phase 5b 之後 | R-3 的大小測試；超過時只送差異、改送事件通知，或改用 Solid Cable |
+| Discord Activity 若改用 Firestore／Supabase，Phase 5b 的 R-3 白做 | Phase 5b | 動手前先確認 Activity 的通訊架構 |
 | rubocop todo 基準凍結後就永遠不修 | Phase 0 | 每個 Phase 順手清掉當階段碰到的檔案 |
 
 ---

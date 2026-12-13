@@ -11,6 +11,9 @@ gem 'pg', '~> 1.1'
 # Use the Puma web server [https://github.com/puma/puma]
 gem 'puma', '>= 5.0'
 
+# ActionCable 的 pub/sub 用資料表＋輪詢，不用 Redis（Phase 5b R-3、D-7）
+gem 'solid_cable'
+
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]
 gem 'jbuilder'
 

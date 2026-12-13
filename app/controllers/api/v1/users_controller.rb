@@ -7,7 +7,7 @@ module Api
 
       # GET /api/v1/users
       def index
-        @users = Visitor.all.includes(:room)
+        @users = Visitor.all.includes(:room, :lobby_presence)
 
         render status: :ok
       end

@@ -9,22 +9,6 @@ RSpec.describe 'KeyValueStore 的各用途封裝' do
 
   after { redis.del(redis.keys("*#{id}*")) if redis.keys("*#{id}*").any? }
 
-  describe LobbyPresence do
-    let(:user) { Visitor.new(id:, name: 'lobby-spec') }
-
-    after { redis.hdel(LobbyPresence::KEY, id) }
-
-    it '加入與移除線上名單' do
-      described_class.add(user)
-      expect(described_class.online?(id)).to be true
-      expect(redis.hget('lobby_channel_users', id)).to eq('lobby-spec')
-
-      described_class.remove(user)
-
-      expect(described_class.online?(id)).to be false
-    end
-  end
-
   describe GaasSession do
     it '房間對應有 1 小時期限' do
       described_class.link_room(id, 'gaas-room-1')

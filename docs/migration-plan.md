@@ -6,7 +6,7 @@
 
 | 項目 | 現值 | 目標 |
 |---|---|---|
-| Ruby | ~~3.3.4~~ **3.4.9**（2026-12-13） | 3.4.9 |
+| Ruby | ~~3.3.4~~ **3.4.13**（2026-12-13） | 3.4.x 最新 patch |
 | Rails | ~~7.1.5.1~~ **8.1.4.1**（2026-12-13） | 8.1.x |
 | Bundler | 2.5.11 | 隨 Ruby 升級 |
 | branch | `feature/issue-17`（領先 main 3 個 WIP commit，未 merge） | merge 回 main |
@@ -495,7 +495,13 @@ controller 的 `end_game_via_gaas_token`（−36 行），把邏輯搬進
 
 ---
 
-## Phase 2 — Ruby 3.3.4 → 3.4.9 ✅ **完成**（2026-12-13，分支 `chore/ruby-3.4`）
+## Phase 2 — Ruby 3.3.4 → 3.4.9 → 3.4.13 ✅ **完成**（2026-12-13，分支 `chore/ruby-3.4`）
+
+> ⚠️ **3.4.9 有重大 RCE 漏洞（CVE-2026-132825），已再升到 3.4.13**。PR #29 的 CI 由 brakeman 8.1.1
+> 的 `Ruby2Shell` 檢查抓到。3.4.9 是本計畫 2026-09 寫下的目標，動手時沒有查當下最新的 patch 版；
+> 本機的 brakeman 又是在全面 `bundle update`（brakeman 升到 8.1.1）**之前**跑的，所以沒抓到。
+> **教訓：升級時查一次最新 patch 版；brakeman 一律在最後一次 `bundle update` 之後再跑。**
+> 以下 2.1～2.4 的記錄是 3.4.9 時做的，升到 3.4.13 後 rspec／rubocop／brakeman／production build 都重跑過。
 
 **先升 Ruby 再升 Rails**：Rails 7.1.5 已支援 Ruby 3.4，可以獨立驗證，把變因分開。
 （3.5.0 目前只有 preview1，不納入。本機的 Ruby 版本無關，一律用 docker。）
@@ -608,10 +614,10 @@ uninitialized constant ActiveSupport::LoggerThreadSafeLevel::Logger
 |---|---|
 | rspec（`RAILS_ENV=test`） | 227 examples, 0 failures, 3 pending；deprecation 0 |
 | rubocop 1.93 | 143 files, no offenses |
-| brakeman | 0 warnings（EOLRails 警告消失，CI 的 `scan_ruby` 會轉綠） |
+| brakeman 8.1.1 | 0 warnings（EOLRails 警告消失；Ruby 升到 3.4.13 後 Ruby2Shell 警告也消失） |
 | production `Dockerfile` | build 成功；接上 Postgres＋Redis 後 `/up` 200、API 未帶 JWT 回 401 |
 | 開發環境 | `docker compose up` 後 `/up` 200 |
-| CI | 尚未在 GitHub 上跑過 |
+| CI（PR #29） | 第一次：`scan_ruby` 因 Ruby 3.4.9 的 CVE 失敗 → 升 3.4.13 後重跑 |
 | 一場完整對局 | **還沒做**：需要搭配前端；`spec/requests/ai_game_spec.rb` 的「真人＋AI」完整對局測試是綠的 |
 
 > ⚠️ **部署前要設 `WEB_CONCURRENCY`**：`config/puma.rb` 在 production 依「實體核心數」開 workers，

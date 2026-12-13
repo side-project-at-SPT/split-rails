@@ -4,97 +4,43 @@ require 'swagger_helper'
 version = 'v1'
 
 RSpec.describe "#{version}/Games", type: :request do
+  let(:user) { Visitor.new_visitor }
+  let :Authorization do
+    payload = { sub: user.id }
+    token = Api::JsonWebToken.encode payload
 
-  # let :Authorization do
-  #   payload = { sub: user.id }
-  #   token = Api::JsonWebToken.encode payload
-
-  #   "Bearer #{token}"
-  # end
-
-  path "/api/#{version}/rooms/{room_id}/game" do
-    post '開始遊戲' do
-      tags "Games"
-      # description ""
-      security [bearerAuth: []]
-      consumes 'application/json'
-      produces 'application/json'
-      parameter name: :room_id, in: :path, type: :string
-
-      response 201, 'ok.' do
-        xit
-      end
-    end
-
-    get '查詢目前遊戲狀態' do
-      tags "Games"
-      # description ""
-      security [bearerAuth: []]
-      produces 'application/json'
-      parameter name: :room_id, in: :path, type: :string
-
-      response 200, 'ok.' do
-        xit
-      end
-    end
-
-    delete '結束遊戲' do
-      tags "Games"
-      # description ""
-      security [bearerAuth: []]
-      produces 'application/json'
-      parameter name: :room_id, in: :path, type: :string
-
-      response 200, 'ok.' do
-        xit
-      end
-    end
+    "Bearer #{token}"
   end
 
-  path "/api/#{version}/rooms/{room_id}/game/play-unit" do
-    post '放入棋子' do
-      tags "Games"
-      # description ""
-      security [bearerAuth: []]
-      consumes 'application/json'
-      produces 'application/json'
-      parameter name: :room_id, in: :path, type: :string
-      parameter name: :play, in: :body, schema: {
-        type: :object,
-        properties: {
-          x: { type: :integer },
-          y: { type: :integer }
-        }
-      }
-
-      response 200, 'ok.' do
-        xit
-      end
-    end
-
+  let(:game) do
+    room = Room.create!(name: 'spec room')
+    room.players << user
+    room.players << Visitor.new_visitor
+    room.start_new_game(seed: 1)
   end
 
-  path "/api/#{version}/rooms/{room_id}/game/split" do
-    post '分配棋子' do
-      tags "Games"
+  path "/api/#{version}/games/{id}" do
+    get '查詢遊戲狀態' do
+      tags 'Games'
       # description ""
-      security [bearerAuth: []]
-      consumes 'application/json'
+      security [{ bearerAuth: [] }]
       produces 'application/json'
-      parameter name: :room_id, in: :path, type: :string
-      parameter name: :split, in: :body, schema: {
-        type: :object,
-        properties: {
-          origin_x: { type: :integer },
-          origin_y: { type: :integer },
-          target_x: { type: :integer },
-          target_y: { type: :integer },
-          amount: { type: :integer }
-        }
-      }
+      parameter name: :id, in: :path, type: :string
+      parameter name: :step, in: :query, type: :integer, required: false,
+                description: '省略時回傳最新的一步'
 
       response 200, 'ok.' do
-        xit
+        let(:id) { game.id }
+        let(:step) { nil }
+
+        run_test!
+      end
+
+      response 404, 'not found.' do
+        let(:id) { -1 }
+        let(:step) { nil }
+
+        run_test!
       end
     end
   end

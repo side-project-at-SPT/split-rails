@@ -3,7 +3,7 @@ source 'https://rubygems.org'
 ruby file: '.ruby-version'
 
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
-gem 'rails', '~> 7.1.3', '>= 7.1.3.4'
+gem 'rails', '~> 8.1.4'
 
 # The original asset pipeline for Rails [https://github.com/rails/sprockets-rails]
 gem 'sprockets-rails'
@@ -24,7 +24,7 @@ gem 'turbo-rails'
 gem 'stimulus-rails'
 
 # Use Tailwind CSS [https://github.com/rails/tailwindcss-rails]
-gem 'tailwindcss-rails'
+gem 'tailwindcss-rails', '~> 2.6' # 2.x：升 4.x 要遷移 Tailwind v4 設定，等 D-3 決定 asset gem 去留
 
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]
 gem 'jbuilder'
@@ -52,13 +52,13 @@ gem 'rack-cors'
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
-  gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
+  gem 'debug', platforms: %i[mri windows], require: 'debug/prelude'
 
   # Static analysis for security vulnerabilities [https://brakemanscanner.org/]
-  gem "brakeman", require: false
+  gem 'brakeman', require: false
 
   # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
-  gem "rubocop-rails-omakase", require: false
+  gem 'rubocop-rails-omakase', require: false
 end
 
 group :development do
@@ -74,11 +74,19 @@ group :development do
   gem 'rubocop', '~> 1.64'
 end
 
-gem 'rspec-rails', '~> 6.1'
+gem 'rspec-rails', '~> 8.0'
+
+group :test do
+  # 測試覆蓋率。SimpleCov 必須在任何應用程式碼被載入之前啟動，
+  # 啟動點在 spec/rails_helper.rb 的最上方。
+  gem 'simplecov', require: false
+end
 
 gem 'rswag', '~> 2.13'
 
 gem 'jwt', '~> 2.8'
 
 # Use Rack::Attack to throttle and block abusive requests [https://github.com/rack/rack-attack]
-gem 'rack-attack', '~> 6.7.0'
+gem 'rack-attack', '~> 6.8'
+
+gem 'httpx', '~> 1.4'

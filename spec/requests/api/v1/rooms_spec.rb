@@ -6,6 +6,7 @@ version = 'v1'
 RSpec.describe "#{version}/Rooms", type: :request do
   let(:user) { Visitor.new_visitor }
   let(:room) { Room.create(name: 'room') }
+  let(:bot) { Bot.create(owner: user, name: 'bot', webhook_url: 'https://localhost:3000/mybot/c8763') }
   let :Authorization do
     payload = { sub: user.id }
     token = Api::JsonWebToken.encode payload
@@ -17,7 +18,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
     get '查詢房間列表' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       # consumes 'application/json'
       produces 'application/json'
       # parameter name: :user, in: :body, schema: {
@@ -29,25 +30,43 @@ RSpec.describe "#{version}/Rooms", type: :request do
       # }
 
       response 200, 'ok.' do
-        xit
+        before { room }
+
+        run_test!
+      end
+
+      response 401, 'unauthorized.' do
+        let(:Authorization) { nil }
+
+        run_test!
       end
     end
 
     post '開啟房間' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       consumes 'application/json'
       produces 'application/json'
-      parameter name: :room, in: :body, schema: {
+      # NOTE: body 參數刻意不叫 :room，避免與最上層的 let(:room)（一筆 Room 記錄）撞名。
+      parameter name: :payload, in: :body, schema: {
         type: :object,
         properties: {
-          name: { type: :string }
+          name: { type: :string, example: 'my room' }
         }
       }
 
       response 201, 'ok.' do
-        xit
+        let(:payload) { { name: 'my room' } }
+
+        run_test!
+      end
+
+      response 401, 'unauthorized.' do
+        let(:Authorization) { nil }
+        let(:payload) { { name: 'my room' } }
+
+        run_test!
       end
     end
   end
@@ -56,19 +75,28 @@ RSpec.describe "#{version}/Rooms", type: :request do
     get '查詢房間資料' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
 
       response 200, 'ok.' do
-        xit
+        let(:id) { room.id }
+
+        run_test!
+      end
+
+      response 401, 'unauthorized.' do
+        let(:id) { room.id }
+        let(:Authorization) { nil }
+
+        run_test!
       end
     end
 
     patch '更新房間資料' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       consumes 'application/json'
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
@@ -114,7 +142,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
     post '關閉房間' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
 
@@ -156,7 +184,7 @@ RSpec.describe "#{version}/Rooms", type: :request do
     get '取得加入房間 token' do
       tags 'Rooms'
       # description ""
-      security [bearerAuth: []]
+      security [{ bearerAuth: [] }]
       produces 'application/json'
       parameter name: :id, in: :path, type: :string
 
@@ -186,6 +214,70 @@ RSpec.describe "#{version}/Rooms", type: :request do
         end
 
         run_test!
+      end
+    end
+  end
+
+  path "/api/#{version}/rooms/{id}/bots" do
+    let(:id) { room.id }
+    before { room.players << user }
+
+    post '新增 AI 玩家' do
+      tags 'Rooms'
+      security [{ bearerAuth: [] }]
+      produces 'application/json'
+      parameter name: :id, in: :path, type: :string
+
+      response 200, 'ok.' do
+        before { bot.online! }
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)).to have_key('ai_player_id')
+        end
+      end
+
+      response 404, 'not found.' do
+        let(:id) { 'invalid' }
+
+        run_test!
+      end
+
+      response 401, 'unauthorized.' do
+        let(:Authorization) { nil }
+
+        run_test!
+      end
+
+      response 422, 'unprocessable entity. see response.error.' do
+        before do
+          players = 4.times.map { Visitor.new_visitor }
+          players.each { |player| room.players << player }
+        end
+
+        run_test!
+      end
+    end
+  end
+
+  path "/api/#{version}/rooms/{id}/ai_players" do
+    let(:id) { room.id }
+
+    post '(即將棄用)新增 AI 玩家' do
+      tags 'Deprecated'
+      security [{ bearerAuth: [] }]
+      produces 'application/json'
+      parameter name: :id, in: :path, type: :string
+
+      response 200, 'ok.' do
+        before do
+          room.players << user
+          bot.online!
+        end
+
+        run_test! do |response|
+          expect(JSON.parse(response.body)).to have_key('warning')
+          expect(JSON.parse(response.body)).to have_key('ai_player_id')
+        end
       end
     end
   end

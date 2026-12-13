@@ -18,17 +18,15 @@ Rails.application.routes.draw do
         member do
           get 'knock-knock', to: 'rooms#knock_knock'
           post 'close', to: 'rooms#destroy'
-          post 'game', to: 'games#create'
-          delete 'game', to: 'games#destroy'
-          post 'game/split', to: 'games#split'
-          post 'game/play-unit', to: 'games#play'
-          post 'ai_players', to: 'rooms#add_ai_players'
+          post 'bots', to: 'rooms#bots'
+
+          # 已標示 deprecated，但前端目前仍在呼叫（split-front 的
+          # src/assets/api.js addAiPlayer）。等前端改用 /bots 之後才能移除。
+          post 'ai_players', to: 'rooms#bots'
         end
       end
       resources :games, only: %i[show destroy create] do
         member do
-          post 'end-game-via-gaas-token'
-
           post 'init-map-automatically', to: 'games#init_map_automatically'
           post 'reset-game', to: 'games#reset_game'
 

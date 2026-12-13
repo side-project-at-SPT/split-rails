@@ -117,7 +117,7 @@ class Domain::SplitGame::Query::ShowBoundary
     if print_debug_info
       map.each_with_index do |row, x|
         print ' ' * x * 3
-        row.each_with_index do |cell, y|
+        row.each_with_index do |cell, _y|
           print "#{cell}"
         end
 

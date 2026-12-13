@@ -12,8 +12,14 @@ class Game < ApplicationRecord
     players[current_player_index]
   end
 
+  # [ ]: Search where this method is used
   def close
     update!(is_finished: true)
+  end
+
+  def close_by(user: nil)
+    Domain::SplitGame::Command::Close.new(game: self, invoker: user).call
+    close
   end
 
   def on_going?
@@ -32,7 +38,7 @@ class Game < ApplicationRecord
     end
   end
 
-  def valid_position?(params)
+  def valid_position?(_params)
     # TODO: implement this method
     Rails.logger.info { 'todo: implement Game#valid_position?' }
     true
@@ -49,10 +55,6 @@ class Game < ApplicationRecord
     else
       steps.last.pastures
     end
-  end
-
-  def new_step(step_type, params = {})
-    Step.new(self, step_type:, **params).exec
   end
 
   def random_place_stack
@@ -126,14 +128,11 @@ class Game < ApplicationRecord
     end
 
     if original_grid['is_blocked']
+      # NOTE: 這裡原本還有一段列印鄰居格的除錯 log，是從 Step::Split 複製過來的，
+      #       但它用的 @previous_pastures 在 Game 裡從未被賦值，一執行就
+      #       NoMethodError。Step::Split 已經有同樣的除錯 log（且那邊的 ivar
+      #       是有值的），所以這裡直接移除，不重複。
       Rails.logger.warn { "Origin pasture is blocked: #{original_grid}" }
-      # show the neighbor pastures for debugging
-      [[0, 1], [1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1]].each do |dx, dy|
-        neighbor = @previous_pastures.find do |pasture|
-          pasture['x'] == original_grid['x'] + dx && pasture['y'] == original_grid['y'] + dy
-        end
-        Rails.logger.warn { "Neighbor pasture: #{neighbor}" } if neighbor
-      end
       errors.add(:base, 'You can only split a stack in a non-blocked pasture') and return self
     end
 
@@ -198,6 +197,8 @@ class Game < ApplicationRecord
 
   def initialize_map_by_system(seed: nil)
     Step::InitializeMapBySystem.new(self, seed:).exec
+
+    show_map if Rails.env.test?
   end
 
   def pastures_of_player_color(color)
@@ -206,7 +207,32 @@ class Game < ApplicationRecord
 
   private
 
-  def calculate_current_player_index
-    (created_at.to_i * 13 + 17) % players.size
+  def show_map
+    grids = {}
+    pastures.each do |pasture|
+      grids["#{pasture['x']},#{pasture['y']}"] = "#{pasture['x']},#{pasture['y']}"
+    end
+
+    # find max x
+    max_x = grids.keys.map { |k| k.split(',')[0].to_i }.max
+    # find max y
+    max_y = grids.keys.map { |k| k.split(',')[1].to_i }.max
+
+    # print the map
+    # hint: the map is hexagonal, so we need to adjust the x coordinate
+    maps = []
+    # 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15
+    maps << (0..max_x).map { |x| x.to_s.rjust(3).red }.unshift('--').join('  .')
+    (0..max_y).each do |y|
+      # print the y coordinate
+      maps << [[y.to_s.rjust(3).green, '   ' * y].join]
+      (0..max_x).each do |x|
+        maps.last << (grids["#{x},#{y}"] || '   ')
+      end
+
+      maps[-1] = maps.last.join('   ')
+    end
+
+    puts maps.join("\n")
   end
 end

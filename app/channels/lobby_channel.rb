@@ -7,8 +7,6 @@ class LobbyChannel < ApplicationCable::Channel
     else
       $redis.hset('lobby_channel_users', current_user, current_user)
     end
-
-    ActionCable.server.broadcast 'lobby_channel', "Hello, World! #{$redis.hlen('lobby_channel_users')}"
   end
 
   def receive(data)

@@ -1,10 +1,42 @@
 AllCops:
+  # 刻意用 disable 而非 enable：CI 的 rubocop 是阻擋性的閘門，
+  # 若新版 rubocop 一升級就自動啟用新 cop，CI 會無預警變紅。
+  # 要納入新 cop 時再明確開啟。
+  NewCops: disable
   Exclude:
     - db/schema.rb
     - node_modules/**/*
     - vendor/**/*
-  Metrics/MethodLength:
-    Max: 25
+    - bin/**/*
+
+inherit_from:
+  - .rubocop_todo.yml
+
+# 預設情況下，本檔案定義的 Exclude 會「覆寫」而非「合併」繼承來的同名設定，
+# 導致 .rubocop_todo.yml 凍結的排除項目失效。改為合併。
+inherit_mode:
+  merge:
+    - Exclude
+
+# NOTE: 這一段原本被巢狀寫在 AllCops 底下，等於完全沒生效
+#       （實際 Max 仍是預設的 10）。移到最上層才會被套用。
+Metrics/MethodLength:
+  Max: 25
+
+# RSpec / rswag 的 DSL 天生每個 describe / path / post 區塊都很長，
+# 對 spec 套用 BlockLength 只會製造雜訊。
+Metrics/BlockLength:
+  Exclude:
+    - spec/**/*
+    - config/routes.rb
+    # rake 的 DSL 本身就是巢狀 block，套這條規則沒有意義
+    - lib/tasks/**/*.rake
+
+# 測試需要直接檢查 $redis 的狀態。$redis 本身的封裝是 S-6 的工作，
+# 在那之前 spec 沒有別的方式可以驗證。
+Style/GlobalVars:
+  Exclude:
+    - spec/**/*
 
 Style/Documentation:
   Enabled: false

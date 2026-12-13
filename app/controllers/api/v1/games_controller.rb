@@ -4,10 +4,10 @@ module Api
       require 'net/http'
 
       before_action :find_game,
-                    only: %i[show destroy play split init_map_automatically reset_game
+                    only: %i[show destroy init_map_automatically reset_game
                              place_stack random_place_stack
                              random_split_stack]
-      skip_before_action :load_jwt_request, only: %i[create end_game_via_gaas_token]
+      skip_before_action :load_jwt_request, only: %i[create]
 
       # POST /api/v1/games
       # currently the api only used for game_as_a_service to start a game
@@ -53,64 +53,6 @@ module Api
         return render json: { error: 'Game is already finished' }, status: :unprocessable_entity if @game.finished?
 
         @game.close
-        render json: { game: @game }, status: :ok
-      end
-
-      # POST /api/v1/rooms/:id/game/play-unit
-      # 放入棋子
-      # params: { x: 0, y: 0 }
-      def play
-        return render json: { error: 'Game is already finished' }, status: :unprocessable_entity if @game.finished?
-
-        unless @game.current_player['name'] == @user.name
-          return render json: { error: 'Not your turn' },
-                        status: :unprocessable_entity
-        end
-        if @game.steps.size >= @game.players.size
-          # all players have played their pieces
-          return render json: { error: 'All players have played their pieces' }, status: :unprocessable_entity
-        end
-
-        unless @game.valid_position?(params)
-          return render json: { error: 'Invalid position' },
-                        status: :unprocessable_entity
-        end
-
-        @game.steps << { x: params[:x], y: params[:y], color: @game.current_player['color'] }
-        @game.current_player_index = (@game.current_player_index + 1) % @game.players.size
-        @game.save!
-
-        render json: { game: @game }, status: :ok
-      end
-
-      # POST /api/v1/rooms/:id/game/split
-      # 分配棋子
-      # params: { origin_x: 1, origin_y: 1, target_x: 0, target_y: 0, amount: 1 }
-      def split
-        return render json: { error: 'Game is already finished' }, status: :unprocessable_entity if @game.finished?
-
-        unless @game.current_player['name'] == @user.name
-          return render json: { error: 'Not your turn' },
-                        status: :unprocessable_entity
-        end
-        unless @game.valid_position?(params)
-          return render json: { error: 'Invalid position' },
-                        status: :unprocessable_entity
-        end
-
-        return render json: { error: 'Invalid amount' }, status: :unprocessable_entity if params[:amount].to_i < 1
-
-        @game.steps << {
-          origin_x: params[:origin_x],
-          origin_y: params[:origin_y],
-          target_x: params[:target_x],
-          target_y: params[:target_y],
-          amount: params[:amount],
-          color: @game.current_player['color']
-        }
-        @game.current_player_index = (@game.current_player_index + 1) % @game.players.size
-        @game.save!
-
         render json: { game: @game }, status: :ok
       end
 

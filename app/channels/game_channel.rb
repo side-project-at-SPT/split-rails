@@ -53,7 +53,7 @@ class GameChannel < ApplicationCable::Channel
     Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
 
     # trigger the next player's turn
-    Domain::SplitGame::Command::Move.new(game: @game, player: @game.current_player).call
+    Domain::SplitGame::Command::Move.trigger_next_player(game: @game)
   end
 
   def split_stack(data)
@@ -98,29 +98,33 @@ class GameChannel < ApplicationCable::Channel
       Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
 
       # trigger the next player's turn
-      Domain::SplitGame::Command::Move.new(game: @game, player: @game.current_player).call
+      Domain::SplitGame::Command::Move.trigger_next_player(game: @game)
     end
   end
 
   private
 
+  # 三處必須用同一把 key，所以集中在這裡產生。
+  # （原本 player_left_game 的字串多打了一個 @，導致離線標記永遠刪不掉，
+  #   player_is_connected? 因此永遠回 true。）
+  def connected_key(game_id, player_id)
+    "game_#{game_id}:#{player_id}:connected"
+  end
+
   def player_joined_game(game_id, player_id)
-    key = "game_#{game_id}:#{player_id}:connected"
-    $redis.set(key, true, ex: 1.hour.to_i)
+    $redis.set(connected_key(game_id, player_id), true, ex: 1.hour.to_i)
 
     broadcast_to(@game, { event: 'player_joined_game', player_state: })
   end
 
   def player_left_game(game_id, player_id)
-    key = "@game_#{game_id}:#{player_id}:connected"
-    $redis.del(key)
+    $redis.del(connected_key(game_id, player_id))
 
     broadcast_to(@game, { event: 'player_left_game', player_state: })
   end
 
   def player_is_connected?(game_id, player_id)
-    key = "game_#{game_id}:#{player_id}:connected"
-    $redis.get(key).present?
+    $redis.get(connected_key(game_id, player_id)).present?
   end
 
   def player_state

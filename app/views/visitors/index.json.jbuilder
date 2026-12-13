@@ -1,1 +1,1 @@
-json.array! @visitors, partial: "visitors/visitor", as: :visitor
+json.array! @visitors, partial: 'visitors/visitor', as: :visitor

@@ -19,8 +19,9 @@ module Domain
           { x: grid[:x], y: grid[:y] - 1 },
           { x: grid[:x] + 1, y: grid[:y] - 1 },
           { x: grid[:x] - 1, y: grid[:y] + 1 }
-        ].map { |g| { x: g[:x], y: g[:y], is_blocked: false, stack: { color: 'blank', amount: 0 } } }
-          .map(&:with_indifferent_access)
+        ].map do |g|
+          { x: g[:x], y: g[:y], is_blocked: false, stack: { color: 'blank', amount: 0 } }.with_indifferent_access
+        end
       end
 
       def connect_coordinates(coord_x:, coord_y:)
@@ -56,16 +57,17 @@ module Domain
 
       def all_neighbors_capture?(grid, pastures)
         grid = grid.with_indifferent_access
-        (
-          [
-            { x: grid[:x] + 1, y: grid[:y] },
-            { x: grid[:x] - 1, y: grid[:y] },
-            { x: grid[:x], y: grid[:y] + 1 },
-            { x: grid[:x], y: grid[:y] - 1 },
-            { x: grid[:x] + 1, y: grid[:y] - 1 },
-            { x: grid[:x] - 1, y: grid[:y] + 1 }
-          ].map { |g| (pastures.select { |pasture| pasture['x'] == g[:x] && pasture['y'] == g[:y] }).first }
-        ).compact.map(&:with_indifferent_access).all? { |g| g['stack']['amount'].positive? }
+        neighbors = [
+          { x: grid[:x] + 1, y: grid[:y] },
+          { x: grid[:x] - 1, y: grid[:y] },
+          { x: grid[:x], y: grid[:y] + 1 },
+          { x: grid[:x], y: grid[:y] - 1 },
+          { x: grid[:x] + 1, y: grid[:y] - 1 },
+          { x: grid[:x] - 1, y: grid[:y] + 1 }
+        ]
+        neighbors
+          .filter_map { |g| pastures.find { |pasture| pasture['x'] == g[:x] && pasture['y'] == g[:y] } }
+          .all? { |g| g.with_indifferent_access['stack']['amount'].positive? }
       end
 
       def next_available_player_index(current_player_index:, colors:, pastures:)

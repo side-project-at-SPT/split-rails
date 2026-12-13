@@ -13,12 +13,13 @@ module Api
           id: @bot.id,
           name: @bot.name,
           webhook_url: @bot.webhook_url,
-          concurrent_number: @bot.concurrent_number
+          concurrent_number: @bot.concurrent_number,
+          status: @bot.status
         }, status: :created
       end
 
       def index
-        @bots = Bot.where(owner: @user).select(:id, :name, :webhook_url, :concurrent_number).order(:id)
+        @bots = Bot.where(owner: @user).select(:id, :name, :webhook_url, :concurrent_number, :status).order(:id)
         render json: { bots: @bots }, status: :ok
       end
 
@@ -27,7 +28,8 @@ module Api
           id: @bot.id,
           name: @bot.name,
           webhook_url: @bot.webhook_url,
-          concurrent_number: @bot.concurrent_number
+          concurrent_number: @bot.concurrent_number,
+          status: @bot.status
         }, status: :ok
       end
 
@@ -44,7 +46,10 @@ module Api
       private
 
       def bot_params
-        params.require(:bot).permit(:name, :webhook_url, :concurrent_number)
+        # status 讓外部決策服務（jev）在啟動 / 關閉時自行宣告上線狀態：
+        #   PATCH /api/v1/bots/:id { "status": "online" }
+        # 只有 online 的 bot 會被 RoomsController#bots 選中加入房間。
+        params.require(:bot).permit(:name, :webhook_url, :concurrent_number, :status)
       end
 
       def set_bot

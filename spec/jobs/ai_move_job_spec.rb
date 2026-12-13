@@ -8,16 +8,13 @@ RSpec.describe AiMoveJob do
   let(:bot) do
     Bot.create!(name: 'jev', owner: Visitor.new_visitor, webhook_url: 'https://jev.example.com/decide').tap(&:online!)
   end
-  let(:room) { Room.create!(name: 'ai job room') }
+  let(:room) { Room.create!(name: 'ai job room', owner_id: human.id).tap { |r| r.players << human } }
   let(:ai_id) { bot.join_room(room) }
 
-  # 兩人局的先手一定是 room.players 的第一位（不隨 seed 變，B-3/B-4 待處理）；
-  # room.players 沒指定排序，實際上依 visitor id，所以先建 AI 再建真人，讓 AI 先手
+  # 先手依 seed 決定；挑一個 AI 先手的 seed
   let(:game) do
     ai_id
-    room.players << human
-    room.update!(owner_id: human.id)
-    room.reload.start_new_game(seed: 1).tap { |g| raise 'AI 應該先手' unless g.current_player['id'] == ai_id }
+    (1..20).lazy.map { |seed| room.reload.start_new_game(seed:) }.find { |g| g.current_player['id'] == ai_id }
   end
 
   before do

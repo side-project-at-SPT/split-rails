@@ -31,8 +31,6 @@ RSpec.describe Game, type: :model do
 
     before { room.players << visitors }
 
-    # 第一位玩家不直接等於 (seed * 13 + 17) % 人數：地圖初始化那一步存下的 game_phase 是
-    # place_stack，BaseStep#exec 會再往後推一位。這是既有行為，這裡不鎖定確切的值
     it '玩家順序依 seed 輪轉、顏色各不相同，並產生地圖' do
       game = described_class.start!(room:, seed: 1)
 
@@ -57,6 +55,18 @@ RSpec.describe Game, type: :model do
 
         expect(second).to eq(first)
       end
+    end
+
+    it '先手依 seed 決定：兩人局、三人局換 seed 都會輪到不同的人先手；地圖初始化不換人' do
+      expect((1..20).map { |seed| described_class.start!(room:, seed:).current_player['id'] }.uniq.size).to eq(3)
+
+      two = Room.create!(name: "two-#{SecureRandom.hex(4)}").tap { |r| r.players << visitors.first(2) }
+      expect((1..20).map { |seed| two.start_new_game(seed:).current_player['id'] }.uniq.size).to eq(2)
+
+      # 先手就是開局時抽到的那位：先抽顏色、再抽先手，地圖初始化之後沒有被往後推
+      rng = Random.new(5)
+      Game::PLAYER_COLORS.shuffle(random: rng)
+      expect(described_class.start!(room:, seed: 5).current_player_index).to eq(rng.rand(3))
     end
 
     it '不同 seed 開出來的地圖不同' do

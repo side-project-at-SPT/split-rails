@@ -10,10 +10,12 @@ class Game < ApplicationRecord
   class << self
     # 在 room 開一局新遊戲：決定玩家順序與顏色、第一位玩家，並產生地圖
     def start!(room:, seed:)
+      # 顏色和先手都從同一個 seed 的 Random 抽，同一個 seed 開兩次是同一盤（B-3）
+      rng = Random.new(seed)
       game = create do |g|
         g.room = room
-        g.players = build_players(room.players, seed:)
-        g.current_player_index = ((seed * 13) + 17) % g.players.size
+        g.players = build_players(room.players, seed:, rng:)
+        g.current_player_index = rng.rand(g.players.size)
       end
 
       game.initialize_map_by_system(seed:) if game.should_initialize_map_by_system?
@@ -22,8 +24,8 @@ class Game < ApplicationRecord
 
     # 玩家順序與顏色都由 seed 決定：同一個 seed 開兩次，順序和顏色都一樣（B-3）。
     # 用自己的 Random，不碰全域的亂數狀態
-    def build_players(visitors, seed:)
-      colors = PLAYER_COLORS.shuffle(random: Random.new(seed))
+    def build_players(visitors, seed:, rng: Random.new(seed))
+      colors = PLAYER_COLORS.shuffle(random: rng)
       visitors.rotate(seed).each_with_index.map do |player, i|
         {
           id: player.id,

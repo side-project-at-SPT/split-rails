@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2025_03_25_192840) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_090851) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -54,6 +54,8 @@ ActiveRecord::Schema[8.1].define(version: 2025_03_25_192840) do
     t.datetime "updated_at", null: false
     t.datetime "closed_at"
     t.integer "owner_id"
+    t.datetime "game_starts_at"
+    t.boolean "game_start_interrupted", default: false, null: false
   end
 
   create_table "visitors", force: :cascade do |t|

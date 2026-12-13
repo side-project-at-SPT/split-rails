@@ -102,6 +102,8 @@ RSpec.describe RoomChannel, type: :channel do
     end
 
     before do
+      # travel 會把時間捨去到整秒；先凍結，每次快轉才會剛好一秒
+      freeze_time
       stub_connection current_user: owner
       subscribe(room_id: room.id, token:)
       room.players << guest

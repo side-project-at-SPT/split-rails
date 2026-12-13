@@ -82,9 +82,8 @@ class Room < ApplicationRecord
 
     return unless start_in_seconds.positive?
 
+    # 剩餘秒數由 game_starts_at 的時間差算出，這裡只要等一秒
     sleep 1
-
-    game_start_countdown.tick!
   end
 
   def status

@@ -1,25 +1,28 @@
-# 房間的開局倒數，以及「倒數被打斷」的旗標
+# 房間的開局倒數，以及「倒數被打斷」的旗標。
+# 存在 rooms 表（Phase 5b R-2）：記開局時間，剩餘秒數用時間差算，不用每秒遞減。
+# 一律直接查表、不經過 Room 物件——倒數迴圈與取消準備在不同連線上跑，要讀到最新值
 class RoomCountdown
   def initialize(room_id)
     @room_id = room_id
   end
 
-  def seconds = redis.get(seconds_key).to_i
-  def start!(seconds:) = redis.set(seconds_key, seconds)
-  def tick! = redis.decr(seconds_key)
+  def seconds
+    starts_at = rooms.pick(:game_starts_at)
+    return 0 unless starts_at
 
-  def interrupt! = redis.set(interrupted_key, true)
-  def interrupted? = redis.get(interrupted_key).present?
+    [(starts_at - Time.current).ceil, 0].max
+  end
+
+  # 重新開始倒數時一併清掉舊的打斷旗標
+  def start!(seconds:) = rooms.update_all(game_starts_at: seconds.seconds.from_now, game_start_interrupted: false)
+
+  def interrupt! = rooms.update_all(game_start_interrupted: true)
+  def interrupted? = rooms.pick(:game_start_interrupted) || false
 
   # 清掉打斷旗標與倒數
-  def cancel!
-    redis.del(interrupted_key)
-    redis.del(seconds_key)
-  end
+  def cancel! = rooms.update_all(game_starts_at: nil, game_start_interrupted: false)
 
   private
 
-  def redis = KeyValueStore.redis
-  def seconds_key = "room_#{@room_id}:game_start_in_seconds"
-  def interrupted_key = "room_#{@room_id}:start_game_interrupted"
+  def rooms = Room.where(id: @room_id)
 end

@@ -9,32 +9,6 @@ RSpec.describe 'KeyValueStore 的各用途封裝' do
 
   after { redis.del(redis.keys("*#{id}*")) if redis.keys("*#{id}*").any? }
 
-  describe RoomCountdown do
-    subject(:countdown) { described_class.new(id) }
-
-    it '倒數：開始、每次減一、讀秒' do
-      expect(countdown.seconds).to eq(0)
-
-      countdown.start!(seconds: 5)
-      countdown.tick!
-
-      expect(countdown.seconds).to eq(4)
-      expect(redis.get("room_#{id}:game_start_in_seconds")).to eq('4')
-    end
-
-    it '打斷之後 cancel! 會清掉旗標與倒數' do
-      countdown.start!(seconds: 5)
-      countdown.interrupt!
-      expect(countdown).to be_interrupted
-      expect(redis.get("room_#{id}:start_game_interrupted")).to be_present
-
-      countdown.cancel!
-
-      expect(countdown).not_to be_interrupted
-      expect(countdown.seconds).to eq(0)
-    end
-  end
-
   describe PlayerPresence do
     subject(:presence) { described_class.new(game_id: id, player_id: 7) }
 

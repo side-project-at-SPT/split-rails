@@ -15,12 +15,12 @@ class Room < ApplicationRecord
   end
 
   def call_gaas_end_game(auth0_token)
-    room_id = $redis.get("gaas_room_id_of:#{id}")
+    room_id = GaasSession.gaas_room_id(id)
     return unless room_id
 
     token_to_close_room = if auth0_token.nil?
                             # use reserve gaas token to call gaas end game
-                            $redis.lrange("room:#{id}:gaas_tokens", 0, -1)
+                            GaasSession.room_tokens(id)
                           else
                             [auth0_token]
                           end
@@ -33,8 +33,7 @@ class Room < ApplicationRecord
         http.request req
       end
       if res.code.to_i.between?(200, 299)
-        $redis.del("gaas_room_id_of:#{id}")
-        $redis.del("room:#{id}:gaas_tokens")
+        GaasSession.clear_room(id)
         Rails.logger.warn { "Successfully end game #{res.body}" }
         return 0
       else
@@ -66,12 +65,16 @@ class Room < ApplicationRecord
     end
   end
 
+  def game_start_countdown
+    RoomCountdown.new(id)
+  end
+
   def start_in_seconds
-    $redis.get("room_#{id}:game_start_in_seconds").to_i
+    game_start_countdown.seconds
   end
 
   def countdown_game_start(seconds: 5)
-    $redis.set("room_#{id}:game_start_in_seconds", seconds)
+    game_start_countdown.start!(seconds:)
   end
 
   def countdown
@@ -81,7 +84,7 @@ class Room < ApplicationRecord
 
     sleep 1
 
-    $redis.decr("room_#{id}:game_start_in_seconds")
+    game_start_countdown.tick!
   end
 
   def status

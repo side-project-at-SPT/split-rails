@@ -48,7 +48,6 @@ Metrics/BlockLength:
 # Configuration parameters: CountBlocks, Max.
 Metrics/BlockNesting:
   Exclude:
-    - 'app/channels/application_cable/connection.rb'
 
 # Offense count: 4
 # Configuration parameters: CountComments, Max, CountAsOne.
@@ -120,14 +119,6 @@ Style/GlobalStdStream:
 # Configuration parameters: AllowedVariables.
 Style/GlobalVars:
   Exclude:
-    - 'app/channels/application_cable/connection.rb'
-    - 'app/channels/game_channel.rb'
-    - 'app/channels/lobby_channel.rb'
-    - 'app/channels/room_channel.rb'
-    - 'app/controllers/api/v1/games_controller.rb'
-    - 'app/models/room.rb'
-    - 'app/models/step/initialize_map_by_system.rb'
-    - 'app/views/api/v1/users/_user.json.jbuilder'
     - 'config/initializers/redis.rb'
 
 # Offense count: 2
@@ -169,6 +160,5 @@ Style/StringConcatenation:
 # URISchemes: http, https
 Layout/LineLength:
   Exclude:
-    - 'app/channels/room_channel.rb'
     - 'app/controllers/api/v1/preferences_controller.rb'
     - 'app/controllers/api/v1/rooms_controller.rb'

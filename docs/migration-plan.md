@@ -710,7 +710,7 @@ Rails 8 的重大變化與本專案的關係：
 
 ### 待辦
 
-- [ ] **R-1 封裝 `$redis`**（原 Phase 6 的 S-6，提前到這裡）
+- [x] **R-1 封裝 `$redis`**（原 Phase 6 的 S-6，提前到這裡）——2026-12-13 完成：`RoomCountdown`、`PlayerPresence`、`LobbyPresence`、`GaasSession`、`MapGenerateStrategyFlag`，`$redis` 只剩 `KeyValueStore.redis` 一個入口；key 名稱不變並以測試鎖住
       - 每種用途包成一個物件（例如 `RoomCountdown`、`PlayerPresence`、`GaasSession`），
         key 字串只出現在一個地方（B-7 多打一個 `@` 就是 key 散落各處造成的）
       - 這一步只換寫法、後端仍是 Redis，現有測試＋characterization test 必須全綠

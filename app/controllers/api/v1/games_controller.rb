@@ -25,9 +25,7 @@ module Api
 
         room = Room.create!(name: "#{params['players'][0]['nickName']}'s Room")
 
-        # current_time = Time.now.to_i
-        $redis.set("gaas_room_id_of:#{room.id}", params['roomId'])
-        $redis.expire("gaas_room_id_of:#{room.id}", 60 * 60) # 1 hour
+        GaasSession.link_room(room.id, params['roomId'])
 
         Domain::CreateRoomEvent.new(room_id: room.id).dispatch
 

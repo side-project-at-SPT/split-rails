@@ -19,7 +19,7 @@ module Step
 
       srand(@seed) if @seed
 
-      flag_map_generate_strategy = $redis.get('flag_map_generate_strategy') || SIMPLY_RANDOMLY_PLACE_GRID
+      flag_map_generate_strategy = MapGenerateStrategyFlag.value || SIMPLY_RANDOMLY_PLACE_GRID
       case flag_map_generate_strategy.to_i
       when DROP_GRID_FROM_SQUARE_GRIDS
         generate_map_by_drop_grid_of_square_grids(players_number: @game.players.size)

@@ -67,8 +67,7 @@ class RoomChannel < ApplicationCable::Channel
     return unless room.start_in_seconds.positive?
 
     # interrupt starting game
-    key = "room_#{room.id}:start_game_interrupted"
-    $redis.set(key, true)
+    room.game_start_countdown.interrupt!
   end
 
   def ready
@@ -145,9 +144,9 @@ class RoomChannel < ApplicationCable::Channel
 
     room.players << player
 
-    # if room is hosted via gaas and player is gaas player, save gaas_token in redis
-    if $redis.get("gaas_room_id_of:#{room.id}") && (token_to_close_room = $redis.get("user:#{player.id}:gaas_auth0_token"))
-      $redis.rpush("room:#{room.id}:gaas_tokens", token_to_close_room)
+    # 房間是從 GaaS 開的、玩家也是 GaaS 玩家時，把他的 token 收進房間，結束對局時用
+    if GaasSession.gaas_room_id(room.id) && (token_to_close_room = GaasSession.user_token(player.id))
+      GaasSession.add_room_token(room.id, token_to_close_room)
     end
 
     dispatch_to_room('room_updated', room)
@@ -164,11 +163,10 @@ class RoomChannel < ApplicationCable::Channel
 
   def interrupt_start_game
     room = current_user.room
-    key = "room_#{room.id}:start_game_interrupted"
-    return false unless $redis.get(key)
+    countdown = room.game_start_countdown
+    return false unless countdown.interrupted?
 
-    $redis.del(key)
-    $redis.del("room_#{room.id}:game_start_in_seconds")
+    countdown.cancel!
 
     broadcast_to(room, { event: 'starting_game_is_cancelled' })
   end

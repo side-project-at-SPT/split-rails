@@ -15,11 +15,12 @@ module Domain
         Domain::SplitGame::Command::Move.trigger_next_player(game:)
       end
 
-      # 分割之後：廣播盤面 → 遊戲結束就關局並通知，否則同 after_place 換下一位
+      # 分割之後：廣播盤面 → 遊戲結束就記下結果、關局並通知，否則同 after_place 換下一位
       def after_split(game:)
         Domain::GameStackSplittedEvent.new(game_id: game.id).dispatch
 
         if game.reload.game_phase == 'game_over'
+          GameResult.record!(game)
           game.close
           Domain::GameEndEvent.new(game_id: game.id).dispatch
         else

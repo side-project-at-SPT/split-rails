@@ -2,6 +2,7 @@ class Game < ApplicationRecord
   belongs_to :room
   has_many :steps, dependent: :destroy, class_name: 'GameStep'
   has_many :player_presences, dependent: :delete_all
+  has_many :results, dependent: :delete_all, class_name: 'GameResult'
 
   FLAG_AUTO_GENERATE_MAP_BY_SYSTEM = true
   PLAYER_COLORS = %w[red blue green yellow].freeze

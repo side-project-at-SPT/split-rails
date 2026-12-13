@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_132937) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_140550) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -23,6 +23,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_132937) do
     t.datetime "updated_at", null: false
     t.string "status", default: "offline", null: false
     t.index ["visitor_id"], name: "index_bots_on_visitor_id"
+  end
+
+  create_table "game_results", force: :cascade do |t|
+    t.bigint "game_id", null: false
+    t.bigint "player_id", null: false
+    t.string "color", null: false
+    t.string "role", null: false
+    t.integer "occupied_count", null: false
+    t.integer "largest_group", null: false
+    t.integer "rank", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["game_id", "player_id"], name: "index_game_results_on_game_id_and_player_id", unique: true
+    t.index ["game_id"], name: "index_game_results_on_game_id"
+    t.index ["player_id"], name: "index_game_results_on_player_id"
   end
 
   create_table "game_steps", force: :cascade do |t|
@@ -254,6 +269,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_132937) do
   end
 
   add_foreign_key "bots", "visitors"
+  add_foreign_key "game_results", "games", on_delete: :cascade
   add_foreign_key "game_steps", "games"
   add_foreign_key "lobby_presences", "visitors", on_delete: :cascade
   add_foreign_key "player_presences", "games", on_delete: :cascade

@@ -661,8 +661,7 @@ Rails 8 的重大變化與本專案的關係：
 - [x] **4.1** `bundle update rails` → 8.0.5.2
 - [x] **4.2** `bin/rails app:update`，檢視 diff
 - [x] **4.3** `new_framework_defaults_8_0.rb` 逐項開
-- [ ] **4.4** 決定 Sprockets 去留（D-3）——**未決定，延後**。升級本身不需要它；
-      tailwindcss-rails 因此暫時鎖在 2.x（見 5.5）
+- [x] **4.4** 決定 Sprockets 去留（D-3）——2026-12-13 決定拿掉，連同其他 asset gem 一起移除（見 D-3）
 - [x] **4.5** `load_defaults 8.0`
 
 ---
@@ -678,6 +677,7 @@ Rails 8 的重大變化與本專案的關係：
       - 大版本跳動：puma 6 → 8.2、redis 5 → 6.1、rubocop 1.64 → 1.93、rspec-rails 6 → 8
       - **`tailwindcss-rails` 鎖在 `~> 2.6`**：4.x 對應 Tailwind v4，設定檔位置與格式都改了，
         production 的 `assets:precompile` 很可能會壞；Rails 這邊只有幾個 erb 除錯頁在用，留給 D-3
+        （2026-12-13 已隨 D-3 移除，不再需要升級）
       - `jwt` 維持 2.x：3.x 有破壞性變更，不在升級範圍內
       - rubocop 1.93 讓既有 cop 變嚴，多出 27 個違規，全部 `rubocop -a`（安全修正）。
         `Domain::Common#all_neighbors_capture?` 自動修正後反而更難讀，手動改成等價的 `find`／`filter_map`
@@ -864,6 +864,11 @@ HTTP 只剩 `POST /games`（GaaS）、`GET`、`DELETE`。拿掉 HTML 登入後�
 ### D-3　Sprockets 要不要拿掉？（影響 Phase 4）
 
 前端是獨立 Vue app，Rails 這邊只有幾個 erb debug 頁（2026-12-13 已隨 D-2 刪除，現在只剩 layout 與 importmap 的空殼）。拿掉 `sprockets-rails` + `importmap-rails` + `turbo-rails` + `stimulus-rails` + `tailwindcss-rails` 可以大幅簡化 Dockerfile（省掉 `assets:precompile`）。
+
+**已決定（2026-12-13）：拿掉，不換成 Propshaft。** 5 個 gem 全部移除，`jbuilder` 留著（API 的 JSON 由它產生）。
+同時刪掉 `app/assets`、`app/javascript`、`vendor/javascript`、`config/importmap.rb`、`config/initializers/assets.rb`、
+`config/tailwind.config.js`、application layout、`Procfile.dev`、`bin/importmap`；Dockerfile 不再跑 `assets:precompile`；
+`bin/dev` 改成直接 `rails server`。Swagger UI（`/api-docs`）由 rswag-ui 自己提供靜態檔，不受影響。
 
 ### D-4　ActiveJob backend 選哪個？（影響 Phase 7）
 

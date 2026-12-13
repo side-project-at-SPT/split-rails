@@ -23,6 +23,35 @@ RSpec.describe Game, type: :model do
     game
   end
 
+  describe '.start!' do
+    let(:room) { Room.create!(name: "spec-#{SecureRandom.hex(4)}") }
+    let(:visitors) do
+      Array.new(3) { |i| Visitor.create!(name: "p#{i}-#{SecureRandom.hex(4)}", password: 'password') }
+    end
+
+    before { room.players << visitors }
+
+    # 第一位玩家不直接等於 (seed * 13 + 17) % 人數：地圖初始化那一步存下的 game_phase 是
+    # place_stack，BaseStep#exec 會再往後推一位。這是既有行為，這裡不鎖定確切的值
+    it '玩家順序依 seed 輪轉、顏色各不相同，並產生地圖' do
+      game = described_class.start!(room:, seed: 1)
+
+      expect(game.players.map { |p| p['id'] }).to eq(room.players.to_a.rotate(1).map(&:id))
+      expect(game.players.map { |p| p['color'] }.uniq.size).to eq(3)
+      expect(game.current_player_index).to be_between(0, 2)
+      expect(game.room).to eq(room)
+      expect(game.pastures).not_to be_empty
+    end
+
+    it 'Room#start_new_game 沒給 seed 時用房間的建立時間' do
+      allow(described_class).to receive(:start!).and_call_original
+
+      room.start_new_game
+
+      expect(described_class).to have_received(:start!).with(room:, seed: room.created_at.to_i)
+    end
+  end
+
   describe '#split_stack' do
     let(:game) { create_game(players_number: 2).last }
     let(:my_color) { game.current_player['color'] }

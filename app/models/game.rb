@@ -3,6 +3,36 @@ class Game < ApplicationRecord
   has_many :steps, dependent: :destroy, class_name: 'GameStep'
 
   FLAG_AUTO_GENERATE_MAP_BY_SYSTEM = true
+  PLAYER_COLORS = %w[red blue green yellow].freeze
+
+  class << self
+    # 在 room 開一局新遊戲：決定玩家順序與顏色、第一位玩家，並產生地圖
+    def start!(room:, seed:)
+      game = create do |g|
+        g.room = room
+        g.players = build_players(room.players, seed:)
+        g.current_player_index = ((seed * 13) + 17) % g.players.size
+      end
+
+      game.initialize_map_by_system(seed:) if game.should_initialize_map_by_system?
+      game
+    end
+
+    # 玩家順序由 seed 決定；顏色目前是 PLAYER_COLORS.shuffle、不吃 seed，
+    # 所以同一個 seed 兩次開局的顏色會不同（B-3，Phase 7 處理）
+    def build_players(visitors, seed:)
+      colors = PLAYER_COLORS.shuffle
+      visitors.rotate(seed).each_with_index.map do |player, i|
+        {
+          id: player.id,
+          nickname: player.nickname,
+          color: colors[i],
+          character: player.character,
+          role: player.role
+        }
+      end
+    end
+  end
 
   def should_initialize_map_by_system?
     FLAG_AUTO_GENERATE_MAP_BY_SYSTEM

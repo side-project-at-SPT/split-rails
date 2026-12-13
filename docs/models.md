@@ -24,7 +24,6 @@ classDiagram
         +name: string
         +owner_id: integer
         +closed_at: datetime
-        +generate_players(seed)
         +start_new_game(seed)
         +closed?()
         +close()
@@ -48,6 +47,8 @@ classDiagram
         +is_finished: boolean
         +players: jsonb
         +current_player_index: integer
+        +start!(room, seed)$
+        +build_players(visitors, seed)$
         +current_player()
         +close()
         +on_going?()

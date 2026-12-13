@@ -5,36 +5,9 @@ class Room < ApplicationRecord
 
   validates :name, presence: true
 
-  COLOR = %w[red blue green yellow].freeze
-
-  # TODO: move to Game model
-  def generate_players(seed: 13)
-    ret = []
-    colors = COLOR.shuffle
-    players.rotate(seed).each_with_index do |player, i|
-      ret << {
-        id: player.id,
-        nickname: player.nickname,
-        color: colors[i],
-        character: player.character,
-        role: player.role
-      }
-    end
-
-    ret
-  end
-
-  # TODO: move to Game model
+  # 開局的邏輯在 Game.start!（Phase 6 S-3）；seed 沒給時用房間的建立時間
   def start_new_game(seed: nil)
-    game = Game.create do |g|
-      seed ||= created_at.to_i
-      g.room = self
-      g.players = generate_players(seed:)
-      g.current_player_index = (seed * 13 + 17) % g.players.size
-    end
-
-    game.initialize_map_by_system(seed:) if game.should_initialize_map_by_system?
-    game
+    Game.start!(room: self, seed: seed || created_at.to_i)
   end
 
   def closed?

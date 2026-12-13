@@ -5,8 +5,8 @@
 #   - 不做 assets:precompile
 #   - 以 root 執行，避免 bind mount 的權限問題
 #
-# Ruby 版本與 .ruby-version 保持一致（migration-plan Phase 2 會一起升到 3.4.9）
-ARG RUBY_VERSION=3.3.4
+# Ruby 版本與 .ruby-version 保持一致
+ARG RUBY_VERSION=3.4.9
 FROM registry.docker.com/library/ruby:$RUBY_VERSION-slim
 
 WORKDIR /rails

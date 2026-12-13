@@ -14,37 +14,6 @@ class Room < ApplicationRecord
     closed_at.present?
   end
 
-  def call_gaas_end_game(auth0_token)
-    room_id = GaasSession.gaas_room_id(id)
-    return unless room_id
-
-    token_to_close_room = if auth0_token.nil?
-                            # use reserve gaas token to call gaas end game
-                            GaasSession.room_tokens(id)
-                          else
-                            [auth0_token]
-                          end
-
-    token_to_close_room.each do |token|
-      uri = URI("https://api.gaas.waterballsa.tw/rooms/#{room_id}:endGame")
-      req = Net::HTTP::Post.new uri
-      req['Authorization'] = "Bearer #{token}"
-      res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) do |http|
-        http.request req
-      end
-      if res.code.to_i.between?(200, 299)
-        GaasSession.clear_room(id)
-        Rails.logger.warn { "Successfully end game #{res.body}" }
-        return 0
-      else
-        # do not raise error, just log it
-        Rails.logger.warn { "Failed to end game #{res.body}" }
-      end
-    end
-
-    Rails.logger.warn { 'Failed to end game' }
-  end
-
   def close
     return nil if closed?
 

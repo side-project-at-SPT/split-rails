@@ -13,7 +13,6 @@ graph TD
 
     Users --> CreateUser[POST /users]
     Users --> LoginAsVisitor[POST /users/login-as-visitor]
-    Users --> LoginViaGaas[POST /users/login-via-gaas-token]
     Users --> GetMe[GET /me]
 
     Rooms --> ListRooms[GET /rooms]
@@ -24,7 +23,6 @@ graph TD
     Rooms --> AddAI[POST /rooms/:id/ai_players]
 
     Games --> GetGame[GET /games/:id]
-    Games --> CreateGame[POST /games]
     Games --> EndGame[DELETE /games/:id]
 ```
 
@@ -34,7 +32,6 @@ graph TD
 
 - **POST /api/v1/users**: Create a new user
 - **POST /api/v1/users/login-as-visitor**: Login as a visitor (guest user)
-- **POST /api/v1/users/login-via-gaas-token**: Login using a GaaS (Game as a Service) token
 - **GET /api/v1/me**: Get current user information
 
 ### Room Management
@@ -49,14 +46,14 @@ graph TD
 ### Game Management
 
 - **GET /api/v1/games/:id**: Get details of a specific game
-- **POST /api/v1/games**: GaaS entry point. Creates a *new room* and returns its
-  URL. Despite the name it does not start a game in an existing room, and it
-  reads `roomId` / `players` from the request body (see `docs/gaas_integration.md`).
 - **DELETE /api/v1/games/:id**: End a game
 
 > 放置、分割等對局操作只走 WebSocket（`GameChannel` 的 `place_stack`／`split_stack`，見 `docs/realtime_channels.md`）。
 > 原本的 HTTP 操作端點（`place-stack`、`split-stack`、`*-automatically`、`init-map-automatically`、`reset-game`）
 > 已於 2026-12-13 移除（migration-plan D-2）。
+>
+> GaaS（水球的遊戲大廳服務）整合也已移除（2026-12-13）：`api.gaas.waterballsa.tw` 的 DNS 已不存在、
+> GaaS 用的 Auth0 tenant 回 403，`POST /api/v1/games`、`login-via-gaas-token`、`me-via-gaas-token` 一併刪除。
 
 ### Bot Management
 

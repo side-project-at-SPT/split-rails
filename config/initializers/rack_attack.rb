@@ -6,7 +6,7 @@ class Rack::Attack
     req.ip unless req.path == '/up'
   end
 
-  LOGIN_PATHS = %w[/api/v1/users/login-as-visitor /api/v1/users/login-via-gaas-token].freeze
+  LOGIN_PATHS = %w[/api/v1/users/login-as-visitor].freeze
 
   # 同一個 IP 1 分鐘內登入 10 次，封鎖 5 分鐘。
   # 原本比對的 /api/v1/login 從來不存在，這條規則一直沒生效

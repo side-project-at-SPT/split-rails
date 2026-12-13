@@ -1,38 +1,7 @@
 module Api
   module V1
     class GamesController < BaseController
-      require 'net/http'
-
       before_action :find_game, only: %i[show destroy]
-      skip_before_action :load_jwt_request, only: %i[create]
-
-      # POST /api/v1/games
-      # currently the api only used for game_as_a_service to start a game
-      # it will create a room and return the room url
-      def create
-        # print auth info in request header
-        Rails.logger.debug { "Authorization: #{request.headers['Authorization']}" }
-
-        # parse params
-        Rails.logger.info { "roomId: #{params['roomId']}" }
-        players = params['players']
-        Rails.logger.info { 'players is empty' } if players.empty?
-        players.each do |player|
-          Rails.logger.info { 'player' }
-          Rails.logger.info { "id: #{player['id']}" }
-          Rails.logger.info { "nickName: #{player['nickName']}" }
-        end
-
-        room = Room.create!(name: "#{params['players'][0]['nickName']}'s Room")
-
-        GaasSession.link_room(room.id, params['roomId'])
-
-        Domain::CreateRoomEvent.new(room_id: room.id).dispatch
-
-        render json: {
-          url: "https://split-sheep-spt.zeabur.app/#/room/#{room.id}"
-        }, status: :ok
-      end
 
       # GET /api/v1/games/:id?step=0
       # 查詢目前遊戲狀態

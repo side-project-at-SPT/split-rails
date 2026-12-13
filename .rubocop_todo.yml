@@ -18,18 +18,15 @@ Metrics/AbcSize:
     - 'app/channels/application_cable/connection.rb'
     - 'app/channels/game_channel.rb'
     - 'app/channels/room_channel.rb'
-    - 'app/controllers/api/v1/games_controller.rb'
     - 'app/controllers/api/v1/preferences_controller.rb'
     - 'app/controllers/api/v1/rooms_controller.rb'
     - 'app/controllers/api/v1/users_controller.rb'
-    - 'app/lib/api/json_web_token.rb'
     - 'app/lib/domain/split_game/command/close.rb'
     - 'app/lib/domain/split_game/command/play.rb'
     - 'app/lib/domain/split_game/command/split.rb'
     - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
     - 'app/models/game.rb'
-    - 'app/models/room.rb'
     - 'app/models/step/base_step.rb'
     - 'app/models/step/initialize_map_by_system.rb'
     - 'app/models/step/play.rb'
@@ -75,8 +72,6 @@ Metrics/MethodLength:
     - 'app/channels/game_channel.rb'
     - 'app/controllers/api/v1/preferences_controller.rb'
     - 'app/controllers/api/v1/rooms_controller.rb'
-    - 'app/controllers/api/v1/users_controller.rb'
-    - 'app/lib/api/json_web_token.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
     - 'app/models/step/base_step.rb'
     - 'app/models/step/play.rb'
@@ -132,7 +127,6 @@ Style/MultilineBlockChain:
 # SupportedStyles: compact, exploded
 Style/RaiseArgs:
   Exclude:
-    - 'app/lib/api/json_web_token.rb'
 
 # Offense count: 2
 # This cop supports unsafe autocorrection (--autocorrect-all).
@@ -161,4 +155,3 @@ Style/StringConcatenation:
 Layout/LineLength:
   Exclude:
     - 'app/controllers/api/v1/preferences_controller.rb'
-    - 'app/controllers/api/v1/rooms_controller.rb'

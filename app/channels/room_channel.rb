@@ -144,11 +144,6 @@ class RoomChannel < ApplicationCable::Channel
 
     room.players << player
 
-    # 房間是從 GaaS 開的、玩家也是 GaaS 玩家時，把他的 token 收進房間，結束對局時用
-    if GaasSession.gaas_room_id(room.id) && (token_to_close_room = GaasSession.user_token(player.id))
-      GaasSession.add_room_token(room.id, token_to_close_room)
-    end
-
     dispatch_to_room('room_updated', room)
     dispatch_to_lobby('join_room', room)
     interrupt_start_game

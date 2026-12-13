@@ -3,10 +3,7 @@ module Api
     class GamesController < BaseController
       require 'net/http'
 
-      before_action :find_game,
-                    only: %i[show destroy init_map_automatically reset_game
-                             place_stack random_place_stack
-                             random_split_stack]
+      before_action :find_game, only: %i[show destroy]
       skip_before_action :load_jwt_request, only: %i[create]
 
       # POST /api/v1/games
@@ -54,84 +51,6 @@ module Api
 
         @game.close
         render json: { game: @game }, status: :ok
-      end
-
-      # POST /api/v1/games/:id/place-stack
-      def place_stack
-        res = @game.place_stack(target_x: params[:target_x].to_i, target_y: params[:target_y].to_i)
-
-        return render json: { error: res.errors.full_messages }, status: :unprocessable_entity if res.errors.any?
-
-        Domain::SplitGame::Turn.after_place(game: @game)
-
-        render json: { message: 'Stack placed' }, status: :ok
-      end
-
-      # POST /api/v1/games/:id/split-stack
-      def split_stack
-        res = @game.split_stack(
-          origin_x: params[:origin_x].to_i,
-          origin_y: params[:origin_y].to_i,
-          target_x: params[:target_x].to_i,
-          target_y: params[:target_y].to_i,
-          target_amount: params[:target_amount].to_i
-        )
-
-        return render json: { error: res.errors.full_messages }, status: :unprocessable_entity if res.errors.any?
-
-        Domain::SplitGame::Turn.after_split(game: @game)
-
-        render json: { message: 'Stack splitted' }, status: :ok
-      end
-
-      # development usage
-      def init_map_automatically
-        res = @game.initialize_map_by_system
-
-        return render json: { error: res.errors.full_messages }, status: :unprocessable_entity if res.errors.any?
-
-        Domain::GameInitializedEvent.new(game_id: @game.id).dispatch
-        Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
-
-        render json: { message: 'Map initialized' }, status: :ok
-      end
-
-      def random_place_stack
-        res = @game.random_place_stack
-
-        return render json: { error: res.errors.full_messages }, status: :unprocessable_entity if res.errors.any?
-
-        Domain::SplitGame::Turn.after_place(game: @game)
-
-        render json: { message: 'Stack placed' }, status: :ok
-      end
-
-      def random_split_stack
-        res = @game.random_split_stack
-
-        return render json: { error: res.errors.full_messages }, status: :unprocessable_entity if res.errors.any?
-
-        Domain::SplitGame::Turn.after_split(game: @game)
-
-        render json: { message: 'Stack splitted' }, status: :ok
-      end
-
-      def reset_game
-        @game.close
-        Domain::GameEndEvent.new(game_id: @game.id).dispatch
-
-        room = @game.room
-
-        if room.players.size < 2
-          return render json: {
-            error: 'Need at least 2 players to start a new game'
-          }, status: :unprocessable_entity
-        end
-
-        new_game_id = room.start_new_game.id
-        Domain::GameCreatedEvent.new(game_id: @game.id, new_game_id:).dispatch
-
-        render json: { message: 'Game reset' }, status: :ok
       end
 
       private

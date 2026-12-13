@@ -26,9 +26,6 @@ graph TD
     Games --> GetGame[GET /games/:id]
     Games --> CreateGame[POST /games]
     Games --> EndGame[DELETE /games/:id]
-    Games --> PlaceStack[POST /games/:id/place-stack]
-    Games --> SplitStack[POST /games/:id/split-stack]
-    Games --> InitMap[POST /games/:id/init-map-automatically]
 ```
 
 ## API Endpoints Description
@@ -56,9 +53,10 @@ graph TD
   URL. Despite the name it does not start a game in an existing room, and it
   reads `roomId` / `players` from the request body (see `docs/gaas_integration.md`).
 - **DELETE /api/v1/games/:id**: End a game
-- **POST /api/v1/games/:id/place-stack**: Place a stack on the board
-- **POST /api/v1/games/:id/split-stack**: Split a stack and move it
-- **POST /api/v1/games/:id/init-map-automatically**: Initialize the game map automatically
+
+> 放置、分割等對局操作只走 WebSocket（`GameChannel` 的 `place_stack`／`split_stack`，見 `docs/realtime_channels.md`）。
+> 原本的 HTTP 操作端點（`place-stack`、`split-stack`、`*-automatically`、`init-map-automatically`、`reset-game`）
+> 已於 2026-12-13 移除（migration-plan D-2）。
 
 ### Bot Management
 

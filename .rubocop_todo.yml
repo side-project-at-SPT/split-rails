@@ -22,7 +22,6 @@ Metrics/AbcSize:
     - 'app/controllers/api/v1/preferences_controller.rb'
     - 'app/controllers/api/v1/rooms_controller.rb'
     - 'app/controllers/api/v1/users_controller.rb'
-    - 'app/controllers/sessions_controller.rb'
     - 'app/lib/api/json_web_token.rb'
     - 'app/lib/domain/split_game/command/close.rb'
     - 'app/lib/domain/split_game/command/play.rb'
@@ -109,7 +108,6 @@ Style/ClassAndModuleChildren:
     - 'app/lib/domain/split_game/query/show_available_split_action.rb'
     - 'app/lib/domain/split_game/query/show_boundary.rb'
     - 'app/lib/domain/split_room/command/add_ai.rb'
-    - 'app/lib/domain/split_room/command/kick_player.rb'
     - 'config/initializers/rack_attack.rb'
 
 # Offense count: 1

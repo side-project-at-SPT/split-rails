@@ -8,8 +8,6 @@ RSpec.describe GameChannel, type: :channel do
   let(:opponent) { Visitor.find(game.players.find { |p| p['id'] != actor.id }['id']) }
 
   describe '#subscribed / #unsubscribed' do
-    let(:presence) { PlayerPresence.new(game_id: game.id, player_id: actor.id) }
-
     it '訂閱該場對局' do
       stub_connection current_user: actor
       subscribe(game_id: game.id)
@@ -22,7 +20,7 @@ RSpec.describe GameChannel, type: :channel do
       stub_connection current_user: actor
       subscribe(game_id: game.id)
 
-      expect(presence).to be_connected
+      expect(PlayerPresence.connected?(game_id: game.id, player_id: actor.id)).to be true
     end
 
     it '取消訂閱時清掉連線標記' do
@@ -30,7 +28,7 @@ RSpec.describe GameChannel, type: :channel do
       subscribe(game_id: game.id)
       unsubscribe
 
-      expect(presence).not_to be_connected
+      expect(PlayerPresence.connected?(game_id: game.id, player_id: actor.id)).to be false
     end
   end
 

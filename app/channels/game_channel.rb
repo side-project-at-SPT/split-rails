@@ -90,22 +90,23 @@ class GameChannel < ApplicationCable::Channel
 
   private
 
-  # key 集中在 PlayerPresence。（原本 player_left_game 的 key 多打了一個 @，
-  # 離線標記永遠刪不掉，player_is_connected? 因此永遠回 true。）
+  # 連線狀態存在 player_presences 表（Phase 5b R-2）。
+  # （Redis 時期 player_left_game 的 key 多打了一個 @，離線標記永遠刪不掉，
+  #   player_is_connected? 因此永遠回 true。）
   def player_joined_game(game_id, player_id)
-    PlayerPresence.new(game_id:, player_id:).join!
+    PlayerPresence.join!(game_id:, player_id:)
 
     broadcast_to(@game, { event: 'player_joined_game', player_state: })
   end
 
   def player_left_game(game_id, player_id)
-    PlayerPresence.new(game_id:, player_id:).leave!
+    PlayerPresence.leave!(game_id:, player_id:)
 
     broadcast_to(@game, { event: 'player_left_game', player_state: })
   end
 
   def player_is_connected?(game_id, player_id)
-    PlayerPresence.new(game_id:, player_id:).connected?
+    PlayerPresence.connected?(game_id:, player_id:)
   end
 
   def player_state

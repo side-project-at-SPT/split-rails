@@ -9,21 +9,6 @@ RSpec.describe 'KeyValueStore 的各用途封裝' do
 
   after { redis.del(redis.keys("*#{id}*")) if redis.keys("*#{id}*").any? }
 
-  describe PlayerPresence do
-    subject(:presence) { described_class.new(game_id: id, player_id: 7) }
-
-    it '加入、離開，並且只影響自己那一格' do
-      presence.join!
-      expect(presence).to be_connected
-      expect(described_class.new(game_id: id, player_id: 8)).not_to be_connected
-      expect(redis.ttl("game_#{id}:7:connected")).to be_between(1, 1.hour.to_i)
-
-      presence.leave!
-
-      expect(presence).not_to be_connected
-    end
-  end
-
   describe LobbyPresence do
     let(:user) { Visitor.new(id:, name: 'lobby-spec') }
 

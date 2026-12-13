@@ -794,7 +794,7 @@ Rails 8 的重大變化與本專案的關係：
 
 這一階段是 jev 實驗的前提，不屬於「整理」，但排在這裡收尾。
 
-- [ ] **S-4a** `Room#countdown` 的 `sleep 1`（`room.rb:105`）
+- [x] **S-4a** `Room#countdown` 的 `sleep 1`（`room.rb:105`）——2026-12-13 完成：倒數與開局搬到 `GameStartCountdownJob`（Solid Queue），`RoomChannel#ready` 只排 job；順手修掉「倒數被有人加入房間清掉後仍開局」
       - 被 `room_channel#ready` 的 while loop 呼叫，開局倒數 5 秒期間佔住一條 ActionCable 執行緒
 - [ ] **S-4b** AI 遞迴鏈改走 ActiveJob
       - `Play → Move → Split → Move → …` 目前全程同步，跑在 WebSocket handler 內

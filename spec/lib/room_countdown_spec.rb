@@ -44,6 +44,18 @@ RSpec.describe RoomCountdown do
     expect(countdown).not_to be_interrupted
   end
 
+  it 'finished? 只在倒數真的走完時為真，被 cancel! 清掉的不算' do
+    freeze_time
+    countdown.start!(seconds: 5)
+    expect(countdown).not_to be_finished
+
+    travel 5.seconds
+    expect(countdown).to be_finished
+
+    countdown.cancel!
+    expect(countdown).not_to be_finished
+  end
+
   it '讀的是資料庫的最新值，不是 Room 物件上的舊值' do
     stale_room = Room.find(room.id)
     described_class.new(room.id).start!(seconds: 5)

@@ -16,6 +16,12 @@ class RoomCountdown
   # 重新開始倒數時一併清掉舊的打斷旗標
   def start!(seconds:) = rooms.update_all(game_starts_at: seconds.seconds.from_now, game_start_interrupted: false)
 
+  # 倒數已經走完（有開局時間且已經到了）；被 cancel! 清掉的不算
+  def finished?
+    starts_at = rooms.pick(:game_starts_at)
+    starts_at.present? && starts_at <= Time.current
+  end
+
   def interrupt! = rooms.update_all(game_start_interrupted: true)
   def interrupted? = rooms.pick(:game_start_interrupted) || false
 

@@ -62,8 +62,7 @@ module Api
 
         return render json: { error: res.errors.full_messages }, status: :unprocessable_entity if res.errors.any?
 
-        Domain::GameStackPlacedEvent.new(game_id: @game.id).dispatch
-        Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
+        Domain::SplitGame::Turn.after_place(game: @game)
 
         render json: { message: 'Stack placed' }, status: :ok
       end
@@ -80,14 +79,7 @@ module Api
 
         return render json: { error: res.errors.full_messages }, status: :unprocessable_entity if res.errors.any?
 
-        Domain::GameStackSplittedEvent.new(game_id: @game.id).dispatch
-
-        if @game.reload.game_phase == 'game_over'
-          @game.close
-          Domain::GameEndEvent.new(game_id: @game.id).dispatch
-        else
-          Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
-        end
+        Domain::SplitGame::Turn.after_split(game: @game)
 
         render json: { message: 'Stack splitted' }, status: :ok
       end
@@ -109,8 +101,7 @@ module Api
 
         return render json: { error: res.errors.full_messages }, status: :unprocessable_entity if res.errors.any?
 
-        Domain::GameStackPlacedEvent.new(game_id: @game.id).dispatch
-        Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
+        Domain::SplitGame::Turn.after_place(game: @game)
 
         render json: { message: 'Stack placed' }, status: :ok
       end
@@ -120,8 +111,7 @@ module Api
 
         return render json: { error: res.errors.full_messages }, status: :unprocessable_entity if res.errors.any?
 
-        Domain::GameStackSplittedEvent.new(game_id: @game.id).dispatch
-        Domain::GameTurnStartedEvent.new(game_id: @game.id).dispatch
+        Domain::SplitGame::Turn.after_split(game: @game)
 
         render json: { message: 'Stack splitted' }, status: :ok
       end

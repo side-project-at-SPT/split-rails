@@ -9,12 +9,12 @@
 | Ruby | ~~3.3.4~~ **3.4.13**（2026-12-13） | 3.4.x 最新 patch |
 | Rails | ~~7.1.5.1~~ **8.1.4.1**（2026-12-13） | 8.1.x |
 | Bundler | 2.5.11 | 隨 Ruby 升級 |
-| branch | `feature/issue-17`（領先 main 3 個 WIP commit，未 merge） | merge 回 main |
-| 測試 | 1027 行，5 個檔案是 `pending` 空殼 | 核心引擎有 characterization test |
-| CI lint | `bundle exec rubocop -f github \|\| true` | 移除 `\|\| true` |
+| branch | ~~`feature/issue-17`（領先 main 3 個 WIP commit，未 merge）~~ **已 merge 回 main**（PR #29，2026-12-13） | merge 回 main |
+| 測試 | ~~1027 行，5 個檔案是 `pending` 空殼~~ **2,777 行、306 examples**；剩 2 個 `pending` 空殼（2026-12-14） | 核心引擎有 characterization test |
+| CI lint | ~~`bundle exec rubocop -f github \|\| true`~~ **`bundle exec rubocop -f github`**，違規會擋 PR | 移除 `\|\| true` |
 | Web server | Puma | Puma；Falcon 等 Rails 8.2 發布後再評估（D-6） |
-| ActionCable adapter | redis | **Solid Cable**（存在 Postgres、輪詢，D-7） |
-| Redis | `$redis` 存狀態＋cable pub/sub | **拿掉**（Phase 5b） |
+| ActionCable adapter | ~~redis~~ **Solid Cable**（2026-12-13） | **Solid Cable**（存在 Postgres、輪詢，D-7） |
+| Redis | ~~`$redis` 存狀態＋cable pub/sub~~ **已拿掉**（2026-12-13） | **拿掉**（Phase 5b） |
 | 部署 | Zeabur（2026-10-16 已刪除） | hobby-vm 上的 Dokploy：一個 app＋一個 Postgres |
 
 **版本落差**：Rails 7.1（2023-10）→ 8.1（現行），跨 3 個 minor。Ruby 3.3 → 3.4 跨 1 個 minor。
@@ -69,7 +69,7 @@
 - [x] **0.0.4** `config/cable.yml` 的 development 改讀 `REDIS_URL`（原本硬寫 `redis://localhost:6379/1`）
 - [x] **0.0.5** `.env` 改名為 `.env.discord.bak`（未刪除；該檔未被 git 追蹤，也沒有任何程式讀它——沒有 dotenv gem，GitHub workflow 用的是 `secrets.*`）
 - [x] **0.0.6** 驗證通過：`68 examples, 0 failures, 21 pending`（見下方基準線）
-- [ ] **0.0.7** 把跑法寫進 `README.md` / `docs/development.md`
+- [x] **0.0.7** 把跑法寫進 `README.md` / `docs/development.md` ✅ 2026-12-14：`docs/development.md` 改寫（第一次、日常指令、注意事項），README 加連結
 
 ### 對外 port 對照
 
@@ -90,8 +90,8 @@ docker compose -f docker-compose.dev.yml exec app bin/rails console          # c
 docker compose -f docker-compose.dev.yml down -v                             # 連資料一起清掉
 ```
 
-> **Ruby 版本**：`Dockerfile.dev` 的 `ARG RUBY_VERSION` 與 `.ruby-version` 一致（目前 3.3.4）。
-> Phase 2 升級時兩處一起改。本機不裝 Ruby（執行原則第 5 點）。
+> **Ruby 版本**：`Dockerfile.dev` 的 `ARG RUBY_VERSION` 與 `.ruby-version` 一致（目前 3.4.13）。
+> 升級時兩處一起改。本機不裝 Ruby（執行原則第 5 點）。
 
 ---
 
@@ -359,7 +359,9 @@ end
       - ⚠️ 對 jev 接入特別關鍵：合法動作清單是要交給外部決策模型的輸入，
         清單裡混進不合法的選項，模型選中就會讓對局停住
 
-- [ ] **B-9** `games_spec.rb` 文件化的 5 個端點全是壞的（Phase 0.2 清點時發現）
+- [x] **B-9** `games_spec.rb` 文件化的 5 個端點全是壞的（Phase 0.2 清點時發現） ✅ **完成**：
+      `play-unit`／`split` 與不存在的 `GET` 在 1b 刪除，room 巢狀的 `POST`／`DELETE` 在 1b-2 刪除（D-5），
+      GaaS 的 `POST /api/v1/games` 在 Phase 5b 隨 GaaS 移除。HTTP 只剩 `GET`／`DELETE /api/v1/games/:id`
       - `GET /api/v1/rooms/{room_id}/game`（查詢目前遊戲狀態）—— **路由根本不存在**。
         swagger 對外發布了一個必定 404 的 API
       - `DELETE /rooms/:id/game`、`POST /rooms/:id/game/play-unit`、`POST /rooms/:id/game/split`
@@ -471,13 +473,13 @@ controller 的 `end_game_via_gaas_token`（−36 行），把邏輯搬進
 三者已一併清掉，文件改寫成目前實際的流程，並註明舊端點自 `15b05f1` 起
 就沒有作用過。
 
-> ⚠️ **這一項需要通知 GaaS 那邊**：`docs/gaas_integration.md` 宣告的
+> ~~⚠️ **這一項需要通知 GaaS 那邊**~~（不必了：GaaS 已下線，整合在 Phase 5b 整個移除）：`docs/gaas_integration.md` 宣告的
 > `POST /api/v1/games/:id/end-game-via-gaas-token` 已經壞了很久。若 GaaS
 > 仍在呼叫它，結束遊戲的通知一直是失敗的。
 
-### 1c. 收攏分支
+### 1c. 收攏分支 ✅ **完成**
 
-- [ ] merge `feature/issue-17` 回 `main`
+- [x] merge `feature/issue-17` 回 `main` ✅ 2026-12-13 與 `chore/rails-8` 一起由 PR #29 merge（`fedc889`）
 
 **1a 驗收** ✅：`spec/requests/ai_game_spec.rb` —— 一局「真人 + AI」的對局
 從頭下到 `game_over`。這條路同時踩到本階段修的四個 bug：
@@ -618,7 +620,7 @@ uninitialized constant ActiveSupport::LoggerThreadSafeLevel::Logger
 | production `Dockerfile` | build 成功；接上 Postgres＋Redis 後 `/up` 200、API 未帶 JWT 回 401 |
 | 開發環境 | `docker compose up` 後 `/up` 200 |
 | CI（PR #29） | 第一次：`scan_ruby` 因 Ruby 3.4.9 的 CVE 失敗 → 升 3.4.13 後重跑 |
-| 一場完整對局 | **還沒做**：需要搭配前端；`spec/requests/ai_game_spec.rb` 的「真人＋AI」完整對局測試是綠的 |
+| 一場完整對局 | 用腳本模擬前端的 WebSocket 協定下完過（R-3、Phase 7）；**還沒用真的 split-front 跑**。`spec/requests/ai_game_spec.rb` 的「真人＋AI」完整對局測試是綠的 |
 
 > ⚠️ **部署前要設 `WEB_CONCURRENCY`**：`config/puma.rb` 在 production 依「實體核心數」開 workers，
 > 在 8 核的開發機上會開 8 個。hobby-vm 是 e2-standard-2，而且 Dokploy 上的記憶體上限通常是 256–384Mi，
@@ -683,7 +685,7 @@ Rails 8 的重大變化與本專案的關係：
         `Domain::Common#all_neighbors_capture?` 自動修正後反而更難讀，手動改成等價的 `find`／`filter_map`
       - `ostruct` 警告：jbuilder 升到 2.15 後消失；**rswag-ui 2.17（最新版）仍會觸發**，Ruby 4.0 之前要追
 
-**驗收**：見上方「最終驗收」表——CI 與一場搭配前端的完整對局還沒做。
+**驗收**：見上方「最終驗收」表——CI 已通過（PR #29）；一場搭配真的前端的完整對局還沒做。
 
 ---
 
@@ -758,7 +760,7 @@ Rails 8 的重大變化與本專案的關係：
 
 ---
 
-## Phase 6 — 結構重構
+## Phase 6 — 結構重構 ✅ **完成**（2026-12-13，PR #30）
 
 升級完成後再做，避免在舊版 Rails 上重構完又改一次。
 
@@ -897,14 +899,14 @@ Rails 8 的重大變化與本專案的關係：
 > 佐證是該 action 從 body 讀 `params['roomId']` 並建立新房間——
 > 路徑上的 room id 用不到，所以 GaaS 呼叫的必然是扁平路由。
 
-### D-2　HTTP API 那套要不要留？（影響 Phase 6 S-7）
+### D-2　HTTP API 那套要不要留？（影響 Phase 6 S-7）　✅ **已決定：不留**（2026-12-13）
 
 前端只用 WebSocket。`games_controller` 的 `place_stack` / `split_stack` 是重複實作且驗證較弱。
 
 **已決定（2026-12-13）：不留。** 6 個 HTTP 操作端點全刪；唯一在用 `*-automatically` 的 Rails HTML 除錯介面也一起刪，之後有需要再重新設計。
-HTTP 只剩 `POST /games`（GaaS）、`GET`、`DELETE`。拿掉 HTML 登入後，API 與 ActionCable 的 `_split_session` cookie 分支也移除，只認 JWT。
+HTTP 只剩 `POST /games`（GaaS）、`GET`、`DELETE`；`POST /games` 之後也在 Phase 5b 隨 GaaS 移除。拿掉 HTML 登入後，API 與 ActionCable 的 `_split_session` cookie 分支也移除，只認 JWT。
 
-### D-3　Sprockets 要不要拿掉？（影響 Phase 4）
+### D-3　Sprockets 要不要拿掉？（影響 Phase 4）　✅ **已決定：拿掉，不換成 Propshaft**（2026-12-13）
 
 前端是獨立 Vue app，Rails 這邊只有幾個 erb debug 頁（2026-12-13 已隨 D-2 刪除，現在只剩 layout 與 importmap 的空殼）。拿掉 `sprockets-rails` + `importmap-rails` + `turbo-rails` + `stimulus-rails` + `tailwindcss-rails` 可以大幅簡化 Dockerfile（省掉 `assets:precompile`）。
 
@@ -970,7 +972,7 @@ postgresql adapter 一度選定，但 8,000 bytes 的上限只剩約 35% 空間�
 | `app:update` 覆蓋手動調整的 config | Phase 3/4/5 | 逐一檢視 diff，不用 `--force` |
 | 一次開啟太多 framework defaults，出錯難定位 | Phase 3/4/5 | `new_framework_defaults_*.rb` 逐項開，每項跑一次測試 |
 | Solid Cable 的輪詢與訊息表造成 DB 負擔 | Phase 5b 之後 | 預設 0.1 秒輪詢＋`autotrim`；有感時再調 `polling_interval` 或縮小廣播內容 |
-| Discord Activity 若改用 Firestore／Supabase，Phase 5b 的 R-3 白做 | Phase 5b | 動手前先確認 Activity 的通訊架構 |
+| ~~Discord Activity 若改用 Firestore／Supabase，Phase 5b 的 R-3 白做~~ | Phase 5b | 已確認 Activity 版沿用 ActionCable（見 R-3） |
 | rubocop todo 基準凍結後就永遠不修 | Phase 0 | 每個 Phase 順手清掉當階段碰到的檔案 |
 
 ---

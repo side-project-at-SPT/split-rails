@@ -11,7 +11,7 @@ module Api
         render status: :ok
       end
 
-      # DELETE /api/v1/rooms/:id/game
+      # DELETE /api/v1/games/:id
       # 結束遊戲
       def destroy
         return render json: { error: 'Game is already finished' }, status: :unprocessable_entity if @game.finished?

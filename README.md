@@ -6,6 +6,8 @@
 
 ## Miro: https://miro.com/app/board/uXjVK7A5iEI=
 
+## development: [docs/development.md](docs/development.md)（一律用 docker compose，本機不裝 Ruby）
+
 這是一個使用 Ruby on Rails 實作的簡單專案，目的是實作綿羊爭地盤遊戲。
 
 This is a simple project to implement the game split(https://boardgamegeek.com/boardgame/54137/battle-sheep) by using ruby on rails.

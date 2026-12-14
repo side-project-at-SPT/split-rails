@@ -1,6 +1,6 @@
 # 開發環境：app + postgres 由 compose 帶起來（Phase 5b R-4 起不再需要 Redis）。
 #
-#   docker compose -f docker-compose.dev.yml up            # 起服務（含 db:prepare）
+#   docker compose -f docker-compose.dev.yml up            # 起服務（不會自動 db:prepare，第一次見 docs/development.md）
 #   docker compose -f docker-compose.dev.yml run --rm -e RAILS_ENV=test app bundle exec rspec  # 一定要帶 RAILS_ENV=test
 #   docker compose -f docker-compose.dev.yml exec app bin/rails console
 #   docker compose -f docker-compose.dev.yml down -v        # 連資料一起清掉

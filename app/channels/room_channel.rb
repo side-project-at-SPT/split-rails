@@ -80,12 +80,13 @@ class RoomChannel < ApplicationCable::Channel
 
     dispatch_to_room('room_updated', room)
 
-    return unless room.ready_to_start?
+    starts_at = room.start_countdown_if_ready
+    return unless starts_at
 
     dispatch_to_lobby('game_is_starting', room)
 
-    # 倒數與開局在 job 裡跑，不佔住 ActionCable 的執行緒（Phase 7 S-4a）
-    GameStartCountdownJob.perform_later(room.id)
+    # 倒數與開局在 job 裡跑（一秒一個 job），不佔住 ActionCable 的執行緒（Phase 7 S-4a）
+    GameStartCountdownJob.perform_later(room.id, starts_at)
   end
 
   def close_game

@@ -5,9 +5,10 @@ class Room < ApplicationRecord
 
   validates :name, presence: true
 
-  # 開局的邏輯在 Game.start!（Phase 6 S-3）；seed 沒給時用房間的建立時間
+  # 開局的邏輯在 Game.start!（Phase 6 S-3）。
+  # seed 沒給就每局抽一個新的（存在 game 上，可以拿來重現）；原本用房間的建立時間，同一房間每局都是同一盤
   def start_new_game(seed: nil)
-    Game.start!(room: self, seed: seed || created_at.to_i)
+    Game.start!(room: self, seed: seed || Game.new_seed)
   end
 
   def closed?
@@ -22,16 +23,17 @@ class Room < ApplicationRecord
     save!
   end
 
-  def ready_to_start?
+  # 可以開局：沒有進行中的對局、至少兩人、全員準備
+  def everyone_ready?
     players = self.players.reload
-    Rails.logger.info { "status: #{status}, players: #{players.size}, all ready: #{players.all?(&:ready?)}" }
-    if status == 'waiting' && players.size >= 2 && players.all?(&:ready?)
-      Rails.logger.info { 'countdown game start' }
-      countdown_game_start
-      true
-    else
-      false
-    end
+    players.size >= 2 && players.all?(&:ready?) && !games.last&.on_going?
+  end
+
+  # 全員準備好、而且沒在倒數時開始倒數；回傳開局時間，不符合（或已經在倒數）就回傳 nil
+  def start_countdown_if_ready(seconds: 5)
+    return unless everyone_ready?
+
+    game_start_countdown.start!(seconds:)
   end
 
   def game_start_countdown
@@ -40,19 +42,6 @@ class Room < ApplicationRecord
 
   def start_in_seconds
     game_start_countdown.seconds
-  end
-
-  def countdown_game_start(seconds: 5)
-    game_start_countdown.start!(seconds:)
-  end
-
-  def countdown
-    Rails.logger.debug("countdown: #{start_in_seconds}")
-
-    return unless start_in_seconds.positive?
-
-    # 剩餘秒數由 game_starts_at 的時間差算出，這裡只要等一秒
-    sleep 1
   end
 
   def status

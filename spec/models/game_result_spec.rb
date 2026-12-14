@@ -73,6 +73,13 @@ RSpec.describe GameResult, type: :model do
       expect { described_class.record!(game) }.not_to(change(described_class, :count))
     end
 
+    it '同一位玩家在 players 裡出現兩次時只寫一筆，不會失敗' do
+      game = room.start_new_game(seed: 1)
+      game.update!(players: game.players + [game.players.first])
+
+      expect { described_class.record!(game) }.to change(described_class, :count).by(2)
+    end
+
     it '刪掉對局時結果一起刪' do
       game = room.start_new_game(seed: 1)
       described_class.record!(game)

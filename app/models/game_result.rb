@@ -5,9 +5,11 @@ class GameResult < ApplicationRecord
   belongs_to :game
 
   class << self
-    # 依最後盤面算出並寫入；重複呼叫不會重複寫
+    # 依最後盤面算出並寫入；重複呼叫不會重複寫。
+    # 同一位玩家出現兩次時只留一筆，不然 upsert_all 會因為同一列被更新兩次而失敗
     def record!(game)
-      rows = compute(players: game.players, pastures: game.pastures).map { |row| row.merge(game_id: game.id) }
+      players = game.players.uniq { |player| player['id'] }
+      rows = compute(players:, pastures: game.pastures).map { |row| row.merge(game_id: game.id) }
       upsert_all(rows, unique_by: %i[game_id player_id]) if rows.any?
     end
 

@@ -4,15 +4,22 @@
 class AiMoveJob < ApplicationJob
   queue_as :default
 
-  # step_count：排程當下的步數。執行時對局已經往前走（重複執行、過時的 job）就跳過，同一手不會走兩次
+  # step_count：排程當下的步數。執行時對局已經往前走（重複執行、過時的 job）就跳過，同一手不會走兩次。
+  # 檢查和走棋包在對局那一列的鎖裡：兩個相同的 job 同時跑時，後一個要等前一個走完，
+  # 拿到鎖時重新讀到的步數已經不同，就跳過（PR #32 review）
   def perform(game_id, player_id, step_count)
     game = Game.find_by(id: game_id)
-    return if game.nil? || game.finished?
-    return unless game.steps.count == step_count
+    return if game.nil?
 
-    player = game.current_player
-    return unless player && player['id'] == player_id
+    game.with_lock do
+      player = game.current_player
+      Domain::SplitGame::Command::Move.new(game:, player:).call if my_turn?(game, player, player_id, step_count)
+    end
+  end
 
-    Domain::SplitGame::Command::Move.new(game:, player:).call
+  private
+
+  def my_turn?(game, player, player_id, step_count)
+    !game.finished? && game.steps.count == step_count && player && player['id'] == player_id
   end
 end

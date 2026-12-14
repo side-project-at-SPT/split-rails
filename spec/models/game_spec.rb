@@ -85,12 +85,23 @@ RSpec.describe Game, type: :model do
       expect(Array.new(3) { rand(1_000_000) }).to eq(expected)
     end
 
-    it 'Room#start_new_game 沒給 seed 時用房間的建立時間' do
-      allow(described_class).to receive(:start!).and_call_original
+    it '開局的 seed 存在 game 上；Room#start_new_game 沒給 seed 時每局抽新的' do
+      expect(described_class.start!(room:, seed: 42).seed).to eq(42)
 
-      room.start_new_game
+      seeds = Array.new(3) { room.start_new_game.seed }
+      expect(seeds).to all(be_present)
+      expect(seeds.uniq.size).to eq(3)
+    end
 
-      expect(described_class).to have_received(:start!).with(room:, seed: room.created_at.to_i)
+    # PR #32 review：room.players 沒有 ORDER BY，Postgres 照實體順序回傳，
+    # 準備／取消準備改到 visitors_rooms 那一列時順序就會變。實體順序在測試裡控制不了，
+    # 所以直接確認：不管拿到的成員是什麼順序，同一個 seed 排出來的都一樣
+    it '房間成員不論以什麼順序傳進來，同一個 seed 排出的順序和顏色都一樣' do
+      expected = described_class.build_players(visitors, seed: 42)
+
+      [visitors.reverse, visitors.rotate(1)].each do |shuffled|
+        expect(described_class.build_players(shuffled, seed: 42)).to eq(expected)
+      end
     end
   end
 

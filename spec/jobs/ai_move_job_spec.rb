@@ -50,6 +50,55 @@ RSpec.describe AiMoveJob do
     expect(game.current_player['id']).to eq(human.id)
   end
 
+  # PR #32 review：檢查和走棋原本沒有鎖，兩份相同的 job 同時跑時都會通過檢查、各走一步。
+  # 要真的開兩條執行緒各用一條連線，所以這一組不包在測試的交易裡，跑完自己清掉建立的資料
+  describe '兩份相同的 job 同時執行' do
+    self.use_transactional_tests = false
+
+    around do |example|
+      started_at = Time.current
+      begin
+        example.run
+      ensure
+        # bots 和 visitors 互相參照，先拆掉一邊才刪得掉
+        Visitor.where(created_at: started_at..).update_all(bot_id: nil)
+        [GameStep, GameResult, Game, VisitorsRoom, Room, Bot, Visitor].each do |model|
+          model.where(created_at: started_at..).delete_all
+        end
+      end
+    end
+
+    # 放置階段有「這個顏色已經放過」的規則擋著，重複的那一手會被規則拒絕，測不出鎖的作用；
+    # 分割階段沒有這種擋法，所以在輪到 AI 分割時測
+    it '只走一步，後一份拿到鎖時看到步數已經變了就跳過' do
+      described_class.perform_now(game.id, ai_id, game.steps.count) # AI 放第一疊
+      ai_grid = game.reload.pastures.find { |g| g['stack']['amount'].positive? }
+      # 真人放在離 AI 最遠的空格，不要把 AI 那一疊圍死（圍死的話就輪不到 AI 分割）
+      far = game.pastures.select { |g| g['stack']['amount'].zero? }
+                .max_by { |g| ((g['x'] - ai_grid['x'])**2) + ((g['y'] - ai_grid['y'])**2) }
+      game.place_stack(target_x: far['x'], target_y: far['y'])
+      expect([game.reload.game_phase, game.current_player['id']]).to eq(['split_stack', ai_id])
+
+      step_count = game.steps.count
+      # 拉長「檢查完、還沒寫入」的空檔：沒有鎖的話，兩份 job 都會在這段時間裡通過檢查
+      allow(Domain::SplitGame::Command::Split).to receive(:new).and_wrap_original do |original, **kwargs|
+        sleep 0.3
+        original.call(**kwargs)
+      end
+
+      threads = Array.new(2) do
+        Thread.new do
+          ActiveRecord::Base.connection_pool.with_connection do
+            described_class.perform_now(game.id, ai_id, step_count)
+          end
+        end
+      end
+      threads.each(&:join)
+
+      expect(game.reload.steps.count).to eq(step_count + 1)
+    end
+  end
+
   it '過時的 job（步數已經不同）直接跳過，同一手不會走兩次' do
     stale_step_count = game.steps.count
     described_class.perform_now(game.id, ai_id, stale_step_count)

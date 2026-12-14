@@ -67,10 +67,10 @@ class Domain::SplitGame::Command::Split
 
   private
 
+  # 原本被拒絕時只記 log 就回傳，對局停在 AI 的回合（#23）。改成拋錯，交給 AiMoveJob 重試（重試會重新抽）
   def handle_split_stack_result(res)
     if res.errors.any?
-      Rails.logger.error { res.errors.full_messages }
-      return
+      raise Domain::SplitGame::Command::Errors::AiMoveRejectedError, res.errors.full_messages.to_sentence
     end
 
     Domain::SplitGame::Turn.after_split(game: @game)

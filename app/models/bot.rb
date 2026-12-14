@@ -17,19 +17,21 @@ class Bot < ApplicationRecord
     ai_player.id
   end
 
-  # Generate a grid to place a stack
+  # 輪到這個 bot 放置時通知它的 webhook，回傳 webhook 給的 JSON。
+  #
+  # 回傳值目前還沒用上（AI 仍然隨機放，Phase 8 才接上），所以任何失敗——連不上、逾時、
+  # 4xx/5xx、回傳的不是 JSON——都只記錄下來回傳 nil。原本連不上和 4xx/5xx 有接住，
+  # 但回 200 卻不是 JSON 時 response.json 會拋錯，AI 那一手就此中斷，對局停在 AI 的回合（#23）。
+  #
+  # 沒設定 webhook 就不打。原本會改打 https://ipinfo.io：每一手都對第三方發請求，慢的時候卡滿 5 秒逾時
   def generate_grid_to_place_stack(_info)
-    http = HTTPX.with(headers: { "accept": 'application/json' }).with(timeout: { request_timeout: 5 })
-    url = 'https://ipinfo.io'
-    url = webhook_url if webhook_url.present?
-    response = http.get url
-    case response
-    in { error: error }
-      puts error
-    in { status: 400.., body: body }
-      puts body
-    else
-      response.json
-    end
+    return if webhook_url.blank?
+
+    response = HTTPX.with(headers: { 'accept' => 'application/json' }, timeout: { request_timeout: 5 }).get(webhook_url)
+    response.raise_for_status
+    response.json
+  rescue StandardError => e
+    Rails.logger.warn { "Bot #{id} 的 webhook 沒有回傳可用的 JSON：#{e.class}: #{e.message}" }
+    nil
   end
 end

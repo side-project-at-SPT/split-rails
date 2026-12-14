@@ -17,13 +17,12 @@ RSpec.describe AiMoveJob do
     (1..20).lazy.map { |seed| room.reload.start_new_game(seed:) }.find { |g| g.current_player['id'] == ai_id }
   end
 
+  let(:webhook_response) { instance_double(HTTPX::Response, raise_for_status: nil, json: {}) }
+
   before do
     # Bot 會對 webhook 發 HTTP（回傳值目前沒用到），不要真的連線
     allow(HTTPX).to receive(:with).and_return(
-      instance_double(HTTPX::Session).tap do |session|
-        allow(session).to receive(:with).and_return(session)
-        allow(session).to receive(:get).and_return(instance_double(HTTPX::Response, json: {}))
-      end
+      instance_double(HTTPX::Session).tap { |session| allow(session).to receive(:get).and_return(webhook_response) }
     )
   end
 
@@ -96,6 +95,66 @@ RSpec.describe AiMoveJob do
       threads.each(&:join)
 
       expect(game.reload.steps.count).to eq(step_count + 1)
+    end
+  end
+
+  # #23：AI 有機率不動作，對局停擺
+  describe '走不出來的時候' do
+    let(:failure) { Domain::SplitGame::Command::Errors::AiMoveRejectedError.new('rejected') }
+
+    before { allow(Rails.error).to receive(:report) }
+
+    context 'webhook 回傳的不是 JSON' do
+      let(:webhook_response) do
+        instance_double(HTTPX::Response, raise_for_status: nil).tap do |response|
+          allow(response).to receive(:json).and_raise(HTTPX::Error, 'invalid json mime type (text/html)')
+        end
+      end
+
+      it '照樣走這一手（回傳值還沒用上）' do
+        expect { described_class.perform_now(game.id, ai_id, game.steps.count) }
+          .to change { game.reload.steps.count }.by(1)
+      end
+    end
+
+    it '失敗時重試，重試成功就照常走' do
+      attempts = 0
+      allow(Domain::SplitGame::Command::Move).to receive(:new).and_wrap_original do |original, **kwargs|
+        attempts += 1
+        raise failure if attempts == 1
+
+        original.call(**kwargs)
+      end
+
+      perform_enqueued_jobs { described_class.perform_later(game.id, ai_id, game.steps.count) }
+
+      expect(attempts).to eq(2)
+      expect(game.reload.steps.last.step_type).to eq('place_stack')
+      expect(game).not_to be_finished
+      expect(Rails.error).not_to have_received(:report)
+    end
+
+    it '重試用完就結束這一局、廣播 game_over、回報錯誤，不記對局結果' do
+      allow(Domain::SplitGame::Command::Move).to receive(:new).and_raise(failure)
+      step_count = game.steps.count
+
+      expect { perform_enqueued_jobs { described_class.perform_later(game.id, ai_id, step_count) } }
+        .to have_broadcasted_to(game).from_channel(GameChannel).with(hash_including(event: 'game_over'))
+
+      expect(Domain::SplitGame::Command::Move).to have_received(:new).exactly(described_class::ATTEMPTS).times
+      expect(Rails.error).to have_received(:report).with(failure, hash_including(handled: true))
+      game.reload
+      expect([game.finished?, game.game_phase, game.steps.count]).to eq([true, 'game_over', step_count + 1])
+      expect(game.results).to be_empty
+    end
+
+    it '放棄時對局已經往前走，就不動它' do
+      step_count = game.steps.count
+      described_class.perform_now(game.id, ai_id, step_count) # 這一手其實已經走了
+
+      expect { described_class.new(game.id, ai_id, step_count).give_up(failure) }
+        .not_to(change { game.reload.steps.count })
+      expect(game).not_to be_finished
     end
   end
 

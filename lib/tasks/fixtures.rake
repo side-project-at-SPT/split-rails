@@ -90,8 +90,8 @@ module GameTransitionRecorder
       steps = GameTransitionWriter.record_steps(game)
       puts "  seed=#{seed} players=#{players_number} steps=#{steps.size} 結束狀態=#{game.game_phase}"
 
-      # NOTE: 顏色分配目前不吃 seed（見 B-3），所以每次重新產生都會不同。
-      #       replay 時一律使用這裡錄下來的實際玩家資料。
+      # replay 時一律使用這裡錄下來的實際玩家資料（顏色從 B-3 起由 seed 決定，
+      # 但玩家 id 每次重新產生都不同）
       { seed:, players_number:, players: game.players, steps: }
     end
   end

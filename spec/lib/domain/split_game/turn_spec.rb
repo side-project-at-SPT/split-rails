@@ -57,6 +57,22 @@ RSpec.describe Domain::SplitGame::Turn do
       expect(turn_started).not_to have_received(:dispatch)
       expect(Domain::SplitGame::Command::Move).not_to have_received(:trigger_next_player)
       expect(game.reload).to be_finished
+      expect(game.results.count).to eq(game.players.size)
+    end
+
+    # PR #32 review：結果原本在關局之前寫，寫入失敗時對局永遠關不掉、前端也收不到結束
+    it '結果寫入失敗時，對局照樣關掉並通知結束' do
+      game.steps << GameStep.new(
+        game:, step_number: game.steps.last.step_number + 1, step_type: 'game_over',
+        current_player_index: game.current_player_index, pastures: game.pastures,
+        game_phase: 'game_over', action: { author: 'system', action_name: 'game_over' }
+      )
+      allow(GameResult).to receive(:record!).and_raise(ActiveRecord::StatementInvalid, 'boom')
+
+      expect { described_class.after_split(game:) }.not_to raise_error
+
+      expect(game_end).to have_received(:dispatch)
+      expect(game.reload).to be_finished
     end
   end
 end

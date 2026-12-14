@@ -64,7 +64,8 @@ Rails.application.configure do
   # config.cache_store = :mem_cache_store
 
   # Use a real queuing backend for Active Job (and separate queues per environment).
-  # config.active_job.queue_adapter = :resque
+  # Solid Queue 與主資料共用同一個 Postgres（不設 connects_to），worker 由 config/puma.rb 的 plugin 帶起（D-4）
+  config.active_job.queue_adapter = :solid_queue
   # config.active_job.queue_name_prefix = "split_production"
 
   config.action_mailer.perform_caching = false

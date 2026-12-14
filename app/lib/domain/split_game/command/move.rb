@@ -14,11 +14,13 @@ module Domain
         #
         # 輪到真人時不需要做任何事：對方的客戶端已經透過 GameTurnStartedEvent
         # 收到通知，會自己送出下一步。
+        #
+        # 輪到自動玩家時排一個 AiMoveJob，不在呼叫端同步走棋（Phase 7 S-4b）。
         def self.trigger_next_player(game:)
           player = game.current_player
           return unless player && player['role'].in?(AUTOMATED_ROLES)
 
-          new(game:, player:).call
+          AiMoveJob.perform_later(game.id, player['id'], game.steps.count)
         end
 
         def initialize(game: nil, player: nil)

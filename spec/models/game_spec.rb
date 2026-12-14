@@ -31,8 +31,6 @@ RSpec.describe Game, type: :model do
 
     before { room.players << visitors }
 
-    # 第一位玩家不直接等於 (seed * 13 + 17) % 人數：地圖初始化那一步存下的 game_phase 是
-    # place_stack，BaseStep#exec 會再往後推一位。這是既有行為，這裡不鎖定確切的值
     it '玩家順序依 seed 輪轉、顏色各不相同，並產生地圖' do
       game = described_class.start!(room:, seed: 1)
 
@@ -43,12 +41,67 @@ RSpec.describe Game, type: :model do
       expect(game.pastures).not_to be_empty
     end
 
-    it 'Room#start_new_game 沒給 seed 時用房間的建立時間' do
-      allow(described_class).to receive(:start!).and_call_original
+    # B-3 / B-4：同一個 seed 開兩次要是同一盤，地圖產生的兩種策略都要成立
+    %w[1 2].each do |strategy|
+      it "同一個 seed 開兩次，玩家順序、顏色、先手和地圖都一樣（MAP_GENERATE_STRATEGY=#{strategy}）" do
+        stub_const('ENV', ENV.to_h.merge('MAP_GENERATE_STRATEGY' => strategy))
+        snapshot = lambda do |game|
+          [game.players, game.current_player_index, game.pastures.sort_by { |g| [g['x'], g['y']] }]
+        end
 
-      room.start_new_game
+        first = snapshot.call(described_class.start!(room:, seed: 42))
+        srand(Random.new_seed) # 動一下全域亂數，結果不該跟著變
+        second = snapshot.call(described_class.start!(room:, seed: 42))
 
-      expect(described_class).to have_received(:start!).with(room:, seed: room.created_at.to_i)
+        expect(second).to eq(first)
+      end
+    end
+
+    it '先手依 seed 決定：兩人局、三人局換 seed 都會輪到不同的人先手；地圖初始化不換人' do
+      expect((1..20).map { |seed| described_class.start!(room:, seed:).current_player['id'] }.uniq.size).to eq(3)
+
+      two = Room.create!(name: "two-#{SecureRandom.hex(4)}").tap { |r| r.players << visitors.first(2) }
+      expect((1..20).map { |seed| two.start_new_game(seed:).current_player['id'] }.uniq.size).to eq(2)
+
+      # 先手就是開局時抽到的那位：先抽顏色、再抽先手，地圖初始化之後沒有被往後推
+      rng = Random.new(5)
+      Game::PLAYER_COLORS.shuffle(random: rng)
+      expect(described_class.start!(room:, seed: 5).current_player_index).to eq(rng.rand(3))
+    end
+
+    it '不同 seed 開出來的地圖不同' do
+      maps = [1, 2].map { |seed| described_class.start!(room:, seed:).pastures.map { |g| [g['x'], g['y']] }.sort }
+
+      expect(maps.first).not_to eq(maps.last)
+    end
+
+    it '開局不會動到全域亂數（B-4：原本 srand(seed) 會重設整個 process 的亂數）' do
+      srand(1234)
+      expected = Array.new(3) { rand(1_000_000) }
+
+      srand(1234)
+      described_class.start!(room:, seed: 42)
+
+      expect(Array.new(3) { rand(1_000_000) }).to eq(expected)
+    end
+
+    it '開局的 seed 存在 game 上；Room#start_new_game 沒給 seed 時每局抽新的' do
+      expect(described_class.start!(room:, seed: 42).seed).to eq(42)
+
+      seeds = Array.new(3) { room.start_new_game.seed }
+      expect(seeds).to all(be_present)
+      expect(seeds.uniq.size).to eq(3)
+    end
+
+    # PR #32 review：room.players 沒有 ORDER BY，Postgres 照實體順序回傳，
+    # 準備／取消準備改到 visitors_rooms 那一列時順序就會變。實體順序在測試裡控制不了，
+    # 所以直接確認：不管拿到的成員是什麼順序，同一個 seed 排出來的都一樣
+    it '房間成員不論以什麼順序傳進來，同一個 seed 排出的順序和顏色都一樣' do
+      expected = described_class.build_players(visitors, seed: 42)
+
+      [visitors.reverse, visitors.rotate(1)].each do |shuffled|
+        expect(described_class.build_players(shuffled, seed: 42)).to eq(expected)
+      end
     end
   end
 

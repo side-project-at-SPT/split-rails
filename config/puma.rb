@@ -33,3 +33,7 @@ pidfile ENV.fetch('PIDFILE') { 'tmp/pids/server.pid' }
 
 # Allow puma to be restarted by `bin/rails restart` command.
 plugin :tmp_restart
+
+# Solid Queue 的 supervisor 由 Puma 帶起（fork 出獨立 process），部署只要一個容器（Phase 7、D-4）。
+# 只想跑 web 時設 SOLID_QUEUE_IN_PUMA=false，另外用 bin/jobs 跑 worker
+plugin :solid_queue unless ENV['SOLID_QUEUE_IN_PUMA'] == 'false'

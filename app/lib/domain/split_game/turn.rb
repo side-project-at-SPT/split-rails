@@ -15,17 +15,26 @@ module Domain
         Domain::SplitGame::Command::Move.trigger_next_player(game:)
       end
 
-      # 分割之後：廣播盤面 → 遊戲結束就關局並通知，否則同 after_place 換下一位
+      # 分割之後：廣播盤面 → 遊戲結束就關局、通知、記下結果，否則同 after_place 換下一位
       def after_split(game:)
         Domain::GameStackSplittedEvent.new(game_id: game.id).dispatch
 
         if game.reload.game_phase == 'game_over'
           game.close
           Domain::GameEndEvent.new(game_id: game.id).dispatch
+          record_result(game)
         else
           Domain::GameTurnStartedEvent.new(game_id: game.id).dispatch
           Domain::SplitGame::Command::Move.trigger_next_player(game:)
         end
+      end
+
+      # 結果寫不進去不能卡住對局：關局和通知已經在前面做完，這裡失敗只記錄下來（PR #32 review）
+      def record_result(game)
+        GameResult.record!(game)
+      rescue StandardError => e
+        Rails.logger.error { "對局 #{game.id} 的結果寫入失敗：#{e.class}: #{e.message}" }
+        Rails.error.report(e, handled: true, context: { game_id: game.id })
       end
     end
   end

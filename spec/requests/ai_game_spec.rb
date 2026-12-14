@@ -7,6 +7,9 @@ require 'rails_helper'
 #   B-8  合法動作清單混進不可執行的動作 -> AI 抽中就卡住
 #   B-10 換下一位玩家時對真人拋 NotAiPlayerError
 RSpec.describe 'AI game', type: :request do
+  # AI 的每一手是一個 AiMoveJob（Phase 7 S-4b）；perform_enqueued_jobs 讓排進來的 job 立刻執行
+  include ActiveJob::TestHelper
+
   let(:human) { Visitor.new_visitor }
   let(:bot_owner) { Visitor.new_visitor }
   let(:bot) do
@@ -25,6 +28,8 @@ RSpec.describe 'AI game', type: :request do
       end
     )
   end
+
+  around { |example| perform_enqueued_jobs { example.run } }
 
   it '真人 + AI 的對局可以下到結束' do
     room = Room.create!(name: 'ai room', owner_id: human.id)

@@ -2,28 +2,37 @@ class Game < ApplicationRecord
   belongs_to :room
   has_many :steps, dependent: :destroy, class_name: 'GameStep'
   has_many :player_presences, dependent: :delete_all
+  has_many :results, dependent: :delete_all, class_name: 'GameResult'
 
   FLAG_AUTO_GENERATE_MAP_BY_SYSTEM = true
   PLAYER_COLORS = %w[red blue green yellow].freeze
 
   class << self
+    # 開局沒指定 seed 時用的新 seed
+    def new_seed = SecureRandom.random_number(2**31)
+
     # 在 room 開一局新遊戲：決定玩家順序與顏色、第一位玩家，並產生地圖
     def start!(room:, seed:)
+      # 顏色和先手都從同一個 seed 的 Random 抽，同一個 seed 開兩次是同一盤（B-3）
+      rng = Random.new(seed)
       game = create do |g|
         g.room = room
-        g.players = build_players(room.players, seed:)
-        g.current_player_index = ((seed * 13) + 17) % g.players.size
+        g.seed = seed
+        g.players = build_players(room.players, seed:, rng:)
+        g.current_player_index = rng.rand(g.players.size)
       end
 
       game.initialize_map_by_system(seed:) if game.should_initialize_map_by_system?
       game
     end
 
-    # 玩家順序由 seed 決定；顏色目前是 PLAYER_COLORS.shuffle、不吃 seed，
-    # 所以同一個 seed 兩次開局的顏色會不同（B-3，Phase 7 處理）
-    def build_players(visitors, seed:)
-      colors = PLAYER_COLORS.shuffle
-      visitors.rotate(seed).each_with_index.map do |player, i|
+    # 玩家順序與顏色都由 seed 決定：同一個 seed 開兩次，順序和顏色都一樣（B-3）。
+    # 用自己的 Random，不碰全域的亂數狀態。
+    # 先依 id 排好再輪轉：room.players 沒有 ORDER BY，Postgres 照實體順序回傳，
+    # 準備／取消準備改到那一列時順序就會變（PR #32 review）
+    def build_players(visitors, seed:, rng: Random.new(seed))
+      colors = PLAYER_COLORS.shuffle(random: rng)
+      visitors.sort_by(&:id).rotate(seed).each_with_index.map do |player, i|
         {
           id: player.id,
           nickname: player.nickname,

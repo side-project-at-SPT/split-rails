@@ -790,25 +790,52 @@ Rails 8 的重大變化與本專案的關係：
 
 ---
 
-## Phase 7 — 非同步化與可重現性
+## Phase 7 — 非同步化與可重現性 ✅ **完成**（2026-12-13）
 
 這一階段是 jev 實驗的前提，不屬於「整理」，但排在這裡收尾。
 
-- [ ] **S-4a** `Room#countdown` 的 `sleep 1`（`room.rb:105`）
+- [x] **S-4a** `Room#countdown` 的 `sleep 1`（`room.rb:105`）——2026-12-13 完成：倒數與開局搬到 `GameStartCountdownJob`（Solid Queue），`RoomChannel#ready` 只排 job；順手修掉「倒數被有人加入房間清掉後仍開局」
       - 被 `room_channel#ready` 的 while loop 呼叫，開局倒數 5 秒期間佔住一條 ActionCable 執行緒
-- [ ] **S-4b** AI 遞迴鏈改走 ActiveJob
+- [x] **S-4b** AI 遞迴鏈改走 ActiveJob——2026-12-13 完成：`Move.trigger_next_player` 輪到 AI 時排 `AiMoveJob`，一手一個 job；
+      job 帶排程當下的步數，過時或重複執行就跳過。dev 實測 AI 對 AI 由 job 一路下到 game_over
       - `Play → Move → Split → Move → …` 目前全程同步，跑在 WebSocket handler 內
       - 這是 memo 實驗二（Depth 2/3）的天花板
-- [ ] **B-3 / B-4 可重現的隨機**
+- [x] **B-3 / B-4 可重現的隨機**——2026-12-13 完成：顏色 `shuffle(random: Random.new(seed))`、地圖用自己的 `Random.new(seed)`，拿掉 `srand`；
+      測試鎖定「同 seed 兩次同一盤（兩種地圖策略）」與「開局不動全域亂數」。同 seed 的地圖與修改前相同（`Random.new(seed)` 與 `srand(seed)` 序列一致）。
+      先手（見下方）2026-12-13 使用者決定改成依 seed：從同一個 `Random.new(seed)` 抽（先抽顏色再抽先手），地圖初始化不再把先手往後推一位
       - `Room#generate_players` 的 `COLOR.shuffle` 完全不吃 seed
       - `srand(@seed)` 在 `initialize_map_by_system` 才呼叫，執行順序在 `generate_players` **之後**
       - 後果：同一 seed 開兩次，地圖一樣但顏色分配不同 → **無法重現對局**
       - 另外 `srand` 汙染全域 RNG，多場並行時會互相干擾
       - 修法：改用 `Random.new(seed)` 局部產生器，seed 貫穿 `generate_players` + 地圖生成
       - **這是 memo 實驗三（對同一盤面比較不同策略）的硬前提**
-- [ ] **對局結果落盤**
+      - 2026-12-13 S-4b 時發現：**兩人局的先手永遠是 `room.players` 的第一位，不隨 seed 變**。
+        玩家順序依 seed 輪轉、先手 index `(seed×13+17) % 2` 也依 seed 的奇偶變，兩者剛好抵消；
+        建地圖那一步再往後推一位。三人以上才會隨 seed 變
+        → 已修（見上方 B-3 / B-4）
+      - ~~`room.players` 沒指定排序，實際上依 visitor id~~（**錯**，PR #32 review 指出）：沒有 ORDER BY 時 Postgres 照實體順序回傳，
+        準備／取消準備改到 visitors_rooms 那一列時順序就會變。`build_players` 改成先依 id 排序再輪轉
+- [x] **對局結果落盤**——2026-12-13 完成：`game_results` 表（每局每位玩家一列：顏色、角色、佔格數、最大相連區塊、名次），
+      `Turn.after_split` 偵測到 game_over 時寫入。名次規則照前端結算畫面（先比格數、再比最大區塊、都同就並列）。
+      中途關閉（game_interrupted）的對局不寫
       - 目前 `games` 只有 `is_finished`，沒有勝負 / 佔格數
       - memo 第 4 點「線上學習」需要這個
+
+### PR #32 review 修正（2026-12-14）
+
+獨立 review 找到 7 個問題，全部在 PR #32 修掉，每項都有測試，並確認改回舊寫法時測試會失敗。
+
+| # | 問題 | 修法 |
+|---|---|---|
+| 1 | 同一個房間每局都是同一盤（seed 預設用房間建立時間，B-3 之後連顏色都固定） | 每局抽新 seed，存在 `games.seed` |
+| 2 | `room.players` 沒有 ORDER BY，同 seed 不保證同一盤 | `build_players` 先依 id 排序 |
+| 3 | 倒數 job 重複或重跑會開第二局（開局時間開局後沒清掉） | `RoomCountdown#claim!`：帶條件的 UPDATE，同一輪只有一個 job 領得到；`start!` 也改成正在倒數就不開始新一輪 |
+| 4 | job 晚到（開局時間已過）時跳過取消檢查，直接開局 | 時間到時先看打斷旗標、是否全員準備、是否晚超過 `LATE_LIMIT`（10 秒），不符合就取消 |
+| 5 | `sleep` 只是從 ActionCable 搬到 worker，佔住 worker 執行緒 | 一秒一個 job：廣播剩餘秒數後排下一秒的 job，不 sleep |
+| 6 | 結果寫入在關局之前，寫入失敗時對局關不掉、前端收不到結束 | 先關局、通知，再寫結果（失敗只記錄）；同一玩家重複時只寫一筆 |
+| 7 | `AiMoveJob` 先檢查再走棋沒有鎖，同時兩份會各走一步 | 檢查和走棋包在 `game.with_lock` 裡 |
+
+附帶的行為變化：倒數時間到時若不是全員準備（例如倒數中有人加入），這一輪取消，不再照樣開局。
 
 ---
 
@@ -878,9 +905,15 @@ HTTP 只剩 `POST /games`（GaaS）、`GET`、`DELETE`。拿掉 HTML 登入後�
 `config/tailwind.config.js`、application layout、`Procfile.dev`、`bin/importmap`；Dockerfile 不再跑 `assets:precompile`；
 `bin/dev` 改成直接 `rails server`。Swagger UI（`/api-docs`）由 rswag-ui 自己提供靜態檔，不受影響。
 
-### D-4　ActiveJob backend 選哪個？（影響 Phase 7）
+### D-4　ActiveJob backend 選哪個？（影響 Phase 7）　✅ **已決定：Solid Queue（PostgreSQL）**（2026-12-13）
 
 Solid Queue（Rails 8 預設，用現有 PostgreSQL，不用加元件）vs Sidekiq（生態成熟，但要再一個 Redis）。
+
+選 Solid Queue：Phase 5b 剛把 Redis 拿掉，Sidekiq 會把它加回來。做法跟 Solid Cable 一致——
+不開獨立的 queue database（安裝產生的 `db/queue_schema.rb` 改成一般 migration 放主資料庫）；
+worker 由 `config/puma.rb` 的 `plugin :solid_queue` 帶起（fork 出 supervisor／dispatcher／worker），部署仍只有一個容器。
+只想跑 web 時設 `SOLID_QUEUE_IN_PUMA=false`，另外用 `bin/jobs`。development 也用 Solid Queue，test 維持測試用 adapter。
+已完成的 job 由 `config/recurring.yml` 每小時清一次（production）。
 
 ### D-6　Web server 用 Puma 還是 Falcon？　✅ **已決定：先用 Puma，Falcon 延後**（2026-12-13）
 

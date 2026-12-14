@@ -80,30 +80,13 @@ class RoomChannel < ApplicationCable::Channel
 
     dispatch_to_room('room_updated', room)
 
-    return unless room.ready_to_start?
+    starts_at = room.start_countdown_if_ready
+    return unless starts_at
 
     dispatch_to_lobby('game_is_starting', room)
 
-    while room.status == 'starting'
-      broadcast_to(room, { event: 'game_start_in_seconds', seconds: room.start_in_seconds })
-      room.countdown
-
-      return if interrupt_start_game
-    end
-
-    room.start_new_game
-
-    # let players in the room change their ready status to false
-    room.players.reload.each(&:unready!)
-    # check if all players are unready
-    # TODO: remove this line after testing
-    Rails.logger.info { "All players are unready? #{room.players.reload.none?(&:ready?)}" }
-
-    broadcast_to(room, { event: 'game_started', game_id: room.games.last.id })
-    dispatch_to_lobby('game_started', room)
-
-    # trigger the first player to make a move
-    Domain::SplitGame::Command::Move.trigger_next_player(game: room.games.last)
+    # 倒數與開局在 job 裡跑（一秒一個 job），不佔住 ActionCable 的執行緒（Phase 7 S-4a）
+    GameStartCountdownJob.perform_later(room.id, starts_at)
   end
 
   def close_game
@@ -137,40 +120,8 @@ class RoomChannel < ApplicationCable::Channel
     ActionCable.server.remote_connections.where(current_user: kicked_player).disconnect
   end
 
-  private
-
-  def room_join_with(room, player)
-    reject and return if room.players.include?(player)
-
-    room.players << player
-
-    dispatch_to_room('room_updated', room)
-    dispatch_to_lobby('join_room', room)
-    interrupt_start_game
-  end
-
-  def room_leave_with(room, player)
-    room.players.delete(player)
-
-    dispatch_to_room('room_updated', room)
-    dispatch_to_lobby('leave_room', room)
-  end
-
-  # 倒數被打斷時回傳 true，ready 的倒數迴圈靠它決定要不要中止。
-  # 原本回傳 broadcast_to 的回傳值：Redis adapter 回傳訂閱者數量（剛好是真值），
-  # 換成其他 adapter（測試用的、Solid Cable）就可能是 nil，倒數被取消了還是照樣開局
-  def interrupt_start_game
-    room = current_user.room
-    countdown = room.game_start_countdown
-    return false unless countdown.interrupted?
-
-    countdown.cancel!
-
-    broadcast_to(room, { event: 'starting_game_is_cancelled' })
-    true
-  end
-
-  def dispatch_to_lobby(event, room)
+  # GameStartCountdownJob 也要通知大廳，所以做成類別方法
+  def self.broadcast_to_lobby(event, room)
     ActionCable
       .server
       .broadcast(
@@ -196,6 +147,41 @@ class RoomChannel < ApplicationCable::Channel
           status: room.status
         }
       )
+  end
+
+  private
+
+  def room_join_with(room, player)
+    reject and return if room.players.include?(player)
+
+    room.players << player
+
+    dispatch_to_room('room_updated', room)
+    dispatch_to_lobby('join_room', room)
+    interrupt_start_game
+  end
+
+  def room_leave_with(room, player)
+    room.players.delete(player)
+
+    dispatch_to_room('room_updated', room)
+    dispatch_to_lobby('leave_room', room)
+  end
+
+  # 倒數被打斷就取消並通知房間，回傳 true（有人加入房間時呼叫；倒數中的檢查在 GameStartCountdownJob）
+  def interrupt_start_game
+    room = current_user.room
+    countdown = room.game_start_countdown
+    return false unless countdown.interrupted?
+
+    countdown.cancel!
+
+    broadcast_to(room, { event: 'starting_game_is_cancelled' })
+    true
+  end
+
+  def dispatch_to_lobby(event, room)
+    self.class.broadcast_to_lobby(event, room)
   end
 
   def dispatch_to_room(event, room)

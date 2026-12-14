@@ -35,9 +35,12 @@ module Step
 
       memo_current_player_index = @game.current_player_index
 
-      case @game_data.game_phase
+      # 地圖初始化那一步存下的 game_phase 已經是 place_stack，原本會掉進下面的分支、把先手往後推一位，
+      # 兩人局時剛好抵消掉 seed 的效果，先手永遠是同一位。改看 step 種類，初始化不換人
+      phase = @step_type == 'initialize_map_by_system' ? 'initialize_map_by_system' : @game_data.game_phase
+      case phase
       when 'initialize_map_by_system', 'build map'
-        # do nothing
+        next_player_index = memo_current_player_index
       when 'place_pasture', 'place_stack'
         next_player_index = (memo_current_player_index + 1) % @game.players.size
       when 'split_stack'

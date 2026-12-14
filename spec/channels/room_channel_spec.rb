@@ -65,8 +65,8 @@ RSpec.describe RoomChannel, type: :channel do
         expect(owner.reload).not_to be_ready
       end
 
-      # 只有一位玩家準備好時 Room#ready_to_start? 會回 false
-      # （需要至少兩人且全部準備），因此不會進入倒數迴圈。
+      # 只有一位玩家準備好時 Room#start_countdown_if_ready 會回 nil
+      # （需要至少兩人且全部準備），因此不會開始倒數。
       it '人數不足時不會開始倒數' do
         perform :ready
 
@@ -93,16 +93,36 @@ RSpec.describe RoomChannel, type: :channel do
   end
 
   # 全員準備後的開局倒數（Phase 5b R-2 換後端前補的特性測試）。
-  # sleep 換成「時間快轉一秒」，倒數不論是靠遞減還是靠時間差算都適用
+  # Phase 7 S-4a 起倒數在 GameStartCountdownJob 裡跑；PR #32 review 後改成一秒一個 job、不 sleep，
+  # 所以測試照 job 排定的時間快轉並逐一執行
   describe '開局倒數' do
     include ActiveSupport::Testing::TimeHelpers
+    include ActiveJob::TestHelper
 
     let(:events) do
       broadcasts(RoomChannel.broadcasting_for(room)).map { |m| JSON.parse(m) }
     end
+    let(:event_names) { events.map { |e| e['event'] } }
+
+    # 倒數是一秒一個 GameStartCountdownJob。照排定的時間一個一個執行：
+    # 時間快轉到 job 排定的那一刻再執行，執行前先 yield 第幾個 job，讓測試在中途插手
+    def run_countdown(max_jobs: 20)
+      max_jobs.times do |i|
+        break unless (job = take_countdown_job)
+
+        travel_to(Time.zone.at(job[:at])) if job[:at] && job[:at] > Time.current.to_f
+        yield i if block_given?
+        GameStartCountdownJob.perform_now(*ActiveJob::Arguments.deserialize(job[:args]))
+      end
+    end
+
+    def take_countdown_job
+      job = queue_adapter.enqueued_jobs.find { |j| j[:job] == GameStartCountdownJob }
+      queue_adapter.enqueued_jobs.delete(job) if job
+    end
 
     before do
-      # travel 會把時間捨去到整秒；先凍結，每次快轉才會剛好一秒
+      # travel 會把時間捨去到整秒；先凍結，開局時間才會剛好落在整秒
       freeze_time
       stub_connection current_user: owner
       subscribe(room_id: room.id, token:)
@@ -113,9 +133,10 @@ RSpec.describe RoomChannel, type: :channel do
     after { travel_back }
 
     it '全員準備後每秒廣播剩餘秒數，數完就開局' do
-      allow_any_instance_of(Room).to receive(:sleep) { travel(1.second) }
-
-      expect { perform :ready }.to change { room.games.count }.by(1)
+      expect do
+        perform :ready
+        run_countdown
+      end.to change { room.games.count }.by(1)
 
       expect(events.select { |e| e['event'] == 'game_start_in_seconds' }.map { |e| e['seconds'] })
         .to eq([5, 4, 3, 2, 1])
@@ -123,20 +144,84 @@ RSpec.describe RoomChannel, type: :channel do
       expect(room.start_in_seconds).to be_zero
     end
 
+    it 'ready 只排一個 job 就回來；每個 job 不等待，只排下一秒的 job' do
+      expect { perform :ready }.to have_enqueued_job(GameStartCountdownJob).with(room.id, 5.seconds.from_now)
+      expect(room.games.count).to eq(0)
+      expect(room.reload.status).to eq('starting')
+
+      job = GameStartCountdownJob.new(*ActiveJob::Arguments.deserialize(queue_adapter.enqueued_jobs.last[:args]))
+      allow(job).to receive(:sleep)
+
+      expect { job.perform_now }.to have_enqueued_job(GameStartCountdownJob).at(1.second.from_now)
+      expect(job).not_to have_received(:sleep)
+    end
+
     it '倒數中途有人取消準備，就不開局' do
-      ticks = 0
-      allow_any_instance_of(Room).to receive(:sleep) do
-        travel(1.second)
-        ticks += 1
-        RoomCountdown.new(room.id).interrupt! if ticks == 2
-      end
+      expect do
+        perform :ready
+        run_countdown { |i| RoomCountdown.new(room.id).interrupt! if i == 2 }
+      end.not_to(change { room.games.count })
 
-      expect { perform :ready }.not_to(change { room.games.count })
-
-      expect(events.map { |e| e['event'] }).to include('starting_game_is_cancelled')
-      expect(events.map { |e| e['event'] }).not_to include('game_started')
+      # 下一秒的 job 就取消，不會數到底才發現
+      expect(events.select { |e| e['event'] == 'game_start_in_seconds' }.map { |e| e['seconds'] }).to eq([5, 4])
+      expect(event_names).to include('starting_game_is_cancelled')
+      expect(event_names).not_to include('game_started')
       expect(room.start_in_seconds).to be_zero
       expect(RoomCountdown.new(room.id)).not_to be_interrupted
+    end
+
+    it '倒數被別人清掉就不開局' do
+      expect do
+        perform :ready
+        run_countdown { |i| RoomCountdown.new(room.id).cancel! if i == 2 }
+      end.not_to(change { room.games.count })
+      expect(event_names).not_to include('game_started')
+    end
+
+    it '時間到時不是全員準備（倒數中有人加入）就取消，不開局' do
+      newcomer = Visitor.new_visitor
+      expect do
+        perform :ready
+        run_countdown { |i| room.players << newcomer if i == 3 }
+      end.not_to(change { room.games.count })
+
+      expect(event_names).to include('starting_game_is_cancelled')
+    end
+
+    it 'job 晚到（開局時間已過）時也會先看有沒有人取消，不會直接開局' do
+      perform :ready
+      RoomCountdown.new(room.id).interrupt!
+      travel 6.seconds
+
+      expect { run_countdown }.not_to(change { room.games.count })
+      expect(event_names).to include('starting_game_is_cancelled')
+    end
+
+    it 'job 晚太久才執行到（超過 LATE_LIMIT）就取消，不在沒預期的時候開局' do
+      perform :ready
+      travel 5.seconds + GameStartCountdownJob::LATE_LIMIT + 1.second
+
+      expect { run_countdown }.not_to(change { room.games.count })
+      expect(event_names).to include('starting_game_is_cancelled')
+    end
+
+    it '同一輪倒數的 job 重複或重跑，只會開一局' do
+      perform :ready
+      starts_at = RoomCountdown.new(room.id).starts_at
+      GameStartCountdownJob.perform_later(room.id, starts_at) # 重複的一份
+      # 兩份 job 同時跑時，「沒有進行中的對局」的檢查兩份都會通過；這裡讓它一律通過來模擬，
+      # 只剩「領走這一輪」擋得住第二局
+      allow_any_instance_of(Room).to receive(:everyone_ready?).and_return(true)
+
+      expect { run_countdown(max_jobs: 40) }.to change { room.games.count }.by(1)
+      expect { GameStartCountdownJob.perform_now(room.id, starts_at) }.not_to(change { room.games.count })
+      expect(event_names.count('game_started')).to eq(1)
+    end
+
+    it '倒數中再按一次準備，不會開始第二輪' do
+      perform :ready
+
+      expect { perform :ready }.not_to have_enqueued_job(GameStartCountdownJob)
     end
   end
 

@@ -14,6 +14,9 @@ gem 'puma', '>= 5.0'
 # ActionCable 的 pub/sub 用資料表＋輪詢，不用 Redis（Phase 5b R-3、D-7）
 gem 'solid_cable'
 
+# ActiveJob 的 backend：job 存在 PostgreSQL，worker 以 Puma plugin 跑在 web process 裡（Phase 7、D-4）
+gem 'solid_queue'
+
 # Build JSON APIs with ease [https://github.com/rails/jbuilder]
 gem 'jbuilder'
 

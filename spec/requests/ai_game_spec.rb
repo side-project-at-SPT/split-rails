@@ -23,7 +23,7 @@ RSpec.describe 'AI game', type: :request do
       instance_double(HTTPX::Session).tap do |session|
         allow(session).to receive(:with).and_return(session)
         allow(session).to receive(:get).and_return(
-          instance_double(HTTPX::Response, json: {})
+          instance_double(HTTPX::Response, raise_for_status: nil, json: {})
         )
       end
     )

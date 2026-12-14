@@ -20,15 +20,7 @@ module Domain
           #   # raise 'here'
           # end
 
-          # NOTE: @player 是 games.players 這個 JSON 欄位裡的 Hash（所有呼叫端
-          #       傳的都是 game.current_player），不是 Visitor 記錄，所以不能
-          #       直接 .bot。Hash 與 Visitor 都支援 ['id']，這樣兩種都能接。
-          bot = Visitor.find(@player['id']).bot
-          info = @game.game_data
-          # debugger
-          # pp @game
-          res = bot.generate_grid_to_place_stack(info)
-          pp res
+          notify_bot
 
           # randomly place a stack in boundary
           boundary = Domain::SplitGame::Query::ShowBoundary.new(game: @game).call
@@ -45,11 +37,18 @@ module Domain
 
         private
 
+        # 通知 bot 的 webhook。回傳值還沒用上（Phase 8），失敗也不影響這一手（#23）。
+        # NOTE: @player 是 games.players 這個 JSON 欄位裡的 Hash（所有呼叫端
+        #       傳的都是 game.current_player），不是 Visitor 記錄，所以不能
+        #       直接 .bot。Hash 與 Visitor 都支援 ['id']，這樣兩種都能接。
+        def notify_bot
+          Visitor.find_by(id: @player['id'])&.bot&.generate_grid_to_place_stack(@game.game_data)
+        end
+
+        # 原本被拒絕時只記 log 就回傳：沒有下一步、也沒有人知道，對局停在 AI 的回合（#23）。
+        # 改成拋錯，交給 AiMoveJob 重試（重試會重新抽一格）
         def handle_place_stack_result(res)
-          if res.errors.any?
-            Rails.logger.error { res.errors.full_messages }
-            return
-          end
+          raise AiMoveRejectedError, res.errors.full_messages.to_sentence if res.errors.any?
 
           Domain::SplitGame::Turn.after_place(game: @game)
         end

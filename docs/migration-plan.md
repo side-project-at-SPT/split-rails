@@ -856,6 +856,14 @@ Rails 8 的重大變化與本專案的關係：
 > 註：`Game#game_config` 已經存在且已隨事件廣播（players 含 id / nickname / color / character / role），
 > 補 `game_data` 時可直接沿用，不必重寫。
 
+> 註（#23，2026-12-14）：webhook 目前只是「通知」——沒設定就不打（原本會改打 `https://ipinfo.io`），
+> 連不上、逾時、4xx/5xx、回傳的不是 JSON 都只記錄、回傳 nil，AI 照樣隨機走。
+> `AiMoveJob` 失敗會隔一秒重試，三次都失敗就結束這一局並廣播 `game_over`（不記對局結果）。
+> Phase 8 開始採用回傳值時要注意兩件事：
+> 1. webhook 給的動作不合法或打不通時，要退回隨機合法動作，不能讓整手失敗
+> 2. 目前 webhook 是在 `AiMoveJob` 的 `game.with_lock` 裡打的，最多佔住對局那一列 5 秒；
+>    改成先在鎖外問 webhook、拿到答案再進鎖檢查並走棋
+
 ---
 
 ## 決策點

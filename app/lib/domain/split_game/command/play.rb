@@ -37,7 +37,7 @@ module Domain
 
         private
 
-        # 通知 bot 的 webhook。回傳值還沒用上（Phase 8），失敗也不影響這一手（#23）。
+        # 通知 bot 的 webhook。回傳值沒有用上，失敗也不影響這一手（#23）。
         # NOTE: @player 是 games.players 這個 JSON 欄位裡的 Hash（所有呼叫端
         #       傳的都是 game.current_player），不是 Visitor 記錄，所以不能
         #       直接 .bot。Hash 與 Visitor 都支援 ['id']，這樣兩種都能接。

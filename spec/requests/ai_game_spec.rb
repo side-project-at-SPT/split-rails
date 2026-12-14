@@ -18,7 +18,7 @@ RSpec.describe 'AI game', type: :request do
 
   before do
     # Bot#generate_grid_to_place_stack 會對 webhook 發出 HTTP 請求。
-    # 目前它的回傳值並未被採用（Phase 8 才會接上），這裡只要讓它不要真的連線。
+    # 它的回傳值沒有用上，這裡只要讓它不要真的連線。
     allow(HTTPX).to receive(:with).and_return(
       instance_double(HTTPX::Session).tap do |session|
         allow(session).to receive(:with).and_return(session)

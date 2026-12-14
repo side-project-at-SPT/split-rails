@@ -2,7 +2,7 @@ require 'rails_helper'
 require 'socket'
 
 RSpec.describe Bot, type: :model do
-  # 回傳值目前沒用上（Phase 8 才接上），所以 webhook 出任何錯都只能回傳 nil，
+  # 回傳值沒有用上（AI 一律隨機走），所以 webhook 出任何錯都只能回傳 nil，
   # 不能拋到 AI 那一手讓對局停住（#23）
   describe '#generate_grid_to_place_stack' do
     let(:owner) { Visitor.new_visitor }

@@ -46,7 +46,7 @@ module Api
       private
 
       def bot_params
-        # status 讓外部決策服務（jev）在啟動 / 關閉時自行宣告上線狀態：
+        # status 讓外部決策服務在啟動 / 關閉時自行宣告上線狀態：
         #   PATCH /api/v1/bots/:id { "status": "online" }
         # 只有 online 的 bot 會被 RoomsController#bots 選中加入房間。
         params.require(:bot).permit(:name, :webhook_url, :concurrent_number, :status)

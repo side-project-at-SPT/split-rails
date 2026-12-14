@@ -1,6 +1,8 @@
 # Split 後端遷移與重構計劃
 
-> 目標：升級 Ruby / Rails 版本、清理重構程式碼，並為外部決策服務（jev）接入鋪路。
+> 目標：升級 Ruby / Rails 版本、清理重構程式碼~~，並為外部決策服務（jev）接入鋪路~~。
+>
+> 2026-12-14 決定不接 jev：原 Phase 8（jev 接入）移除，下文提到 jev 的地方是當時的考量，只留作紀錄。
 
 ## 現況快照
 
@@ -214,7 +216,7 @@ end
       > 副作用：`Lint/UnusedMethodArgument` 讓三個既有問題變得顯眼——
       > `Bot#generate_grid_to_place_stack(_info)` 收了盤面卻沒送出去、
       > `Game#valid_position?(_params)` 與 `Step::Split#check_blocked?` 是 stub。
-      > Phase 8 真的送出 payload 時，那個底線要記得拿掉。
+      > ~~Phase 8 真的送出 payload 時，那個底線要記得拿掉。~~（不接 jev，原 Phase 8 已移除）
       - 先跑 `bundle exec rubocop --auto-gen-config` 產生 `.rubocop_todo.yml`，把現存違規凍結成基準
       - 之後新增的違規才會擋 PR
 - [x] **0.4** ~~加入 SimpleCov，記錄當前覆蓋率作為基準線~~ ✅ **完成**
@@ -292,9 +294,9 @@ end
 
       基準線：`85 → 200 examples`、Line `55.00% → 56.01%`、Branch `47.49% → 49.86%`
 
-      **這份 fixture 之後 jev 的 Python 模擬器可以直接沿用**（見 Phase 8
+      ~~**這份 fixture 之後 jev 的 Python 模擬器可以直接沿用**（見 Phase 8
       「規則有兩份要同步」的風險）——同一份轉換餵給兩邊的引擎，
-      任何分岔都會在第一個不一致的 step 被抓出來。
+      任何分岔都會在第一個不一致的 step 被抓出來。~~（不接 jev，原 Phase 8 已移除）
 
 - [x] **0.6** ~~補 channel spec~~ ✅ **完成**
 
@@ -841,33 +843,6 @@ Rails 8 的重大變化與本專案的關係：
 
 ---
 
-## Phase 8 — jev 接入（另立計劃，此處僅列相依）
-
-接入前必須完成的前置項：
-
-| 前置 | 在哪個 Phase |
-|---|---|
-| Bot 上線機制可用（jev 啟動時 `PATCH` 設 online） | Phase 1（B-2） |
-| 移動合法性 whitelist | Phase 6（B-6） |
-| 對局可重現 | Phase 7（B-3/B-4） |
-| `Bot#generate_grid_to_place_stack` 改 POST + 真的送 body | Phase 8 |
-| `Game#game_data` 補 players / 自己的顏色 / legal_actions | Phase 8 |
-| `ShowAvailableSplitAction` 補「分幾隻」這一維 | Phase 8 |
-| `command/play.rb` / `command/split.rb` 真的採用 webhook 回傳值 | Phase 8 |
-
-> 註：`Game#game_config` 已經存在且已隨事件廣播（players 含 id / nickname / color / character / role），
-> 補 `game_data` 時可直接沿用，不必重寫。
-
-> 註（#23，2026-12-14）：webhook 目前只是「通知」——沒設定就不打（原本會改打 `https://ipinfo.io`），
-> 連不上、逾時、4xx/5xx、回傳的不是 JSON 都只記錄、回傳 nil，AI 照樣隨機走。
-> `AiMoveJob` 失敗會隔一秒重試，三次都失敗就結束這一局並廣播 `game_over`（不記對局結果）。
-> Phase 8 開始採用回傳值時要注意兩件事：
-> 1. webhook 給的動作不合法或打不通時，要退回隨機合法動作，不能讓整手失敗
-> 2. 目前 webhook 是在 `AiMoveJob` 的 `game.with_lock` 裡打的，最多佔住對局那一列 5 秒；
->    改成先在鎖外問 webhook、拿到答案再進鎖檢查並走棋
-
----
-
 ## 決策點
 
 ### D-1　Bot 上線機制怎麼做？　✅ **已決定：方案 B**
@@ -881,10 +856,10 @@ Rails 8 的重大變化與本專案的關係：
 | **B. jev 服務啟動時打 `PATCH /api/v1/bots/:id` 設 online** | **成本一行 permit。把「這個 bot 能不能用」的判斷交給唯一知道答案的一方** | ✅ |
 | C. 加 heartbeat endpoint + TTL | 最完整，能正確處理 `kill -9`，但現階段過度設計 | |
 
-**已知限制**：方案 B 在服務被 `kill -9` 時會永遠停在 `online`。等 Phase 8 真的接上 jev、
-確認會踩到這個問題時，再往上疊 heartbeat（C 是疊在 B 上面，不是重做）。
+**已知限制**：方案 B 在服務被 `kill -9` 時會永遠停在 `online`。真的踩到這個問題時，
+再往上疊 heartbeat（C 是疊在 B 上面，不是重做）。原本排在 Phase 8，不接 jev 之後沒有排程。
 
-**附帶問題（Phase 8 再處理）**：`Bot.online.sample` 是從全系統的 online bot 隨機挑，
+**附帶問題（原本排在 Phase 8，不接 jev 之後沒有排程）**：`Bot.online.sample` 是從全系統的 online bot 隨機挑，
 不分擁有者、不分策略。memo 實驗三要比較不同策略時，會需要能指定加哪一個 bot 進房間。
 
 ### D-5　room 巢狀的 game 路由怎麼處理？　✅ **已決定：方案 A（兩條都刪）**

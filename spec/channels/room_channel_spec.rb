@@ -42,6 +42,67 @@ RSpec.describe RoomChannel, type: :channel do
     end
   end
 
+  describe '對局進行中訂閱房間' do
+    let(:spectator) { Visitor.new_visitor }
+    let(:game) { room.start_new_game(seed: 12) }
+
+    before do
+      room.players << [owner, guest]
+      game
+      stub_connection current_user: spectator
+    end
+
+    it '旁觀者能收到房間訊息，進出時不變更名單也不廣播玩家進出' do
+      subscribe(room_id: room.id, token: spectator.knock_knock(room))
+
+      expect(subscription).to be_confirmed
+      expect(subscription).to have_stream_for(room)
+      expect(room.players.reload).to contain_exactly(owner, guest)
+      unsubscribe
+      expect(broadcasts(RoomChannel.broadcasting_for(room))).to be_empty
+      expect(broadcasts('lobby_channel')).to be_empty
+    end
+
+    it '旁觀者不能結束對局、準備或發送房間廣播' do
+      subscribe(room_id: room.id, token: spectator.knock_knock(room))
+
+      perform :close_game
+      perform :ready
+      perform :receive, { event: 'room_updated' }
+
+      expect(game.reload).to be_on_going
+      expect(spectator.reload).not_to be_ready
+      expect(broadcasts(RoomChannel.broadcasting_for(room))).to be_empty
+    end
+
+    context '開局時的玩家斷線後重連' do
+      before do
+        room.players.delete(guest)
+        stub_connection current_user: guest
+        subscribe(room_id: room.id, token: guest.knock_knock(room))
+      end
+
+      it '能重新加入並結束對局' do
+        expect(room.players.reload).to include(guest)
+        perform :close_game
+        expect(game.reload).to be_finished
+      end
+
+      it '被移出房間後不能再結束對局' do
+        room.players.delete(guest)
+        perform :close_game
+        expect(game.reload).to be_on_going
+      end
+    end
+
+    it '對局結束後新訂閱的人可以加入房間' do
+      game.close
+      subscribe(room_id: room.id, token: spectator.knock_knock(room))
+
+      expect(room.players.reload).to include(spectator)
+    end
+  end
+
   describe '房間內的操作' do
     before do
       stub_connection current_user: owner

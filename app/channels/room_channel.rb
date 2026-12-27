@@ -17,12 +17,24 @@ class RoomChannel < ApplicationCable::Channel
     end
 
     stream_for(room)
+
+    # 開局時的名單不會隨斷線改變，讓原玩家重連，其餘訂閱者只旁觀。
+    game = room.games.last
+    return if game&.on_going? && game.players.none? { |player| player['id'] == current_user.id }
+
     room_join_with(room, current_user)
   end
 
+  # 房間的 action（包括 receive 廣播）只開放給透過這個訂閱入房的玩家。
+  def perform_action(data)
+    super if @joined_room_id
+  end
+
   def unsubscribed
-    # Any cleanup needed when channel is unsubscribed
-    room = Room.find_by(id: params[:room_id])
+    stop_all_streams
+    return unless @joined_room_id
+
+    room = Room.find_by(id: @joined_room_id)
 
     if room.nil?
       Rails.logger.debug('Room not found')
@@ -30,7 +42,6 @@ class RoomChannel < ApplicationCable::Channel
     end
 
     room_leave_with(room, current_user)
-    stop_all_streams
   end
 
   def receive(data)
@@ -90,7 +101,9 @@ class RoomChannel < ApplicationCable::Channel
   end
 
   def close_game
-    room = current_user.room
+    room = Room.find_by(id: @joined_room_id)
+    return unless room&.players&.include?(current_user)
+
     game = room.games.last
     return unless game&.on_going?
 
@@ -155,6 +168,7 @@ class RoomChannel < ApplicationCable::Channel
     reject and return if room.players.include?(player)
 
     room.players << player
+    @joined_room_id = room.id
 
     dispatch_to_room('room_updated', room)
     dispatch_to_lobby('join_room', room)
